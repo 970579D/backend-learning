@@ -20,6 +20,7 @@ class ExamSession(Base):
         CheckConstraint("status IN ('open', 'closed', 'finished')", name="ck_exam_session_status"),
         CheckConstraint("total_score > 0", name="ck_exam_session_total_score"),
         CheckConstraint("pass_percent BETWEEN 1 AND 100", name="ck_exam_session_pass_percent"),
+        CheckConstraint("session_type IN ('normal', 'special')", name="ck_exam_session_type"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -32,6 +33,7 @@ class ExamSession(Base):
     )
     total_score: Mapped[int] = mapped_column(BigInteger, server_default="100")
     pass_percent: Mapped[int] = mapped_column(BigInteger, server_default="50")
+    session_type: Mapped[str] = mapped_column(String(20), server_default="normal", index=True)
     status: Mapped[str] = mapped_column(String(20), server_default="open")
     create_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     update_date: Mapped[datetime] = mapped_column(
@@ -110,18 +112,6 @@ class ExamResultRequest(BaseModel):
     score: int = Field(ge=0)
 
 
-class ExamSessionResponse(BaseModel):
-    uuid: UUID
-    exam_time: datetime
-    skill: str
-    total_score: int
-    pass_percent: int
-    pass_score: int
-    status: str
-    booking_count: int = 0
-    booked: bool = False
-    passed: bool = False
-
 
 class BookingResponse(BaseModel):
     uuid: UUID
@@ -155,3 +145,33 @@ class ExamResultResponse(BaseModel):
     score: int
     total_score: int
     status: str
+
+class ExamSessionResponse(BaseModel):
+    uuid: UUID
+    exam_time: datetime
+    skill: str
+    session_type: str
+    total_score: int
+    pass_percent: int
+    pass_score: int
+    status: str
+    booking_count: int = 0
+    booked: bool = False
+    passed: bool = False
+
+
+class SpecialSessionRequest(BaseModel):
+    skill: str
+    exam_time: datetime
+    total_score: int = Field(default=100, gt=0, le=1000)
+    pass_percent: int = Field(default=50, ge=1, le=100)
+
+
+class SpecialTimeOption(BaseModel):
+    exam_time: datetime
+    coaches: list[str]
+
+
+class SpecialSkillOption(BaseModel):
+    skill: str
+    times: list[SpecialTimeOption]

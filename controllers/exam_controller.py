@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.exam_model import (
     BookingRequest, CheckInRequest, ExamResultRequest, ExamSessionRequest,
-    ExamSessionStatusRequest, VerifyRequest,
+    ExamSessionStatusRequest, SpecialSessionRequest, VerifyRequest,
 )
 from services.exam_service import ExamService
 
@@ -20,8 +20,8 @@ def create_session(req: ExamSessionRequest, db: Session = Depends(get_db)):
     return exam_service.create_session(db, req)
 
 @router.get("/session")
-def list_sessions(db: Session = Depends(get_db)):
-    return exam_service.list_sessions(db)
+def list_sessions(session_type: str = "normal", db: Session = Depends(get_db)):
+    return exam_service.list_sessions(db, session_type)
 
 @router.put("/session/{session_uuid}/status")
 def set_session_status(session_uuid: UUID, req: ExamSessionStatusRequest, db: Session = Depends(get_db)):
@@ -58,3 +58,11 @@ def book(req: BookingRequest, db: Session = Depends(get_db)):
 @router.post("/check-in")
 def check_in(req: CheckInRequest, db: Session = Depends(get_db)):
     return exam_service.check_in(db, req)
+
+@router.get("/special/options")
+def list_special_options(db: Session = Depends(get_db)):
+    return exam_service.list_special_options(db)
+
+@router.post("/special/session")
+def create_special_session(req: SpecialSessionRequest, db: Session = Depends(get_db)):
+    return exam_service.create_special_session(db, req)

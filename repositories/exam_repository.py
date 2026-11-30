@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from models.exam_model import CheckIn, ExamBooking, ExamSession
 from models.skill_model import Assessment, AssessmentAttempt, Skill, coach_skill
 from models.user_model import CoachProfile
-
+from models.special_request_model import CoachInterest, LearnerSpecialRequest
 
 class ExamRepository:
 
@@ -36,9 +36,15 @@ class ExamRepository:
             ).all()
         )
 
-    def create_session(self, db: Session, exam_time, skill: str, total_score: int, pass_percent: int) -> ExamSession:
+    def create_session(
+        self, db: Session, exam_time, skill: str, total_score: int, pass_percent: int, session_type: str = "normal"
+        ) -> ExamSession:
         session = ExamSession(
-            exam_time=exam_time, skill=skill, total_score=total_score, pass_percent=pass_percent
+            exam_time=exam_time,
+            skill=skill,
+            total_score=total_score,
+            pass_percent=pass_percent,
+            session_type=session_type,
         )
         db.add(session)
         db.commit()
@@ -50,14 +56,6 @@ class ExamRepository:
         db.commit()
         db.refresh(session)
         return session
-
-    def list_sessions(self, db: Session):
-        return db.execute(
-            select(ExamSession, func.count(ExamBooking.id))
-            .outerjoin(ExamBooking, ExamBooking.session_uuid == ExamSession.uuid)
-            .group_by(ExamSession.id)
-            .order_by(ExamSession.exam_time.desc())
-        ).all()
 
     def list_open_sessions(self, db: Session, username: str):
         return db.execute(
@@ -172,3 +170,20 @@ class ExamRepository:
         db.commit()
         db.refresh(attempt)
         return attempt
+
+    def list_sessions(self, db: Session, session_type: str = "normal"):
+        return db.execute(
+            select(ExamSession, func.count(ExamBooking.id))
+            .outerjoin(ExamBooking, ExamBooking.session_uuid == ExamSession.uuid)
+            .where(ExamSession.session_type == session_type)
+            .group_by(ExamSession.id)
+            .order_by(ExamSession.exam_time.desc())
+        ).all()
+
+    def find_special_interests(self, db: Session):
+        return db.execute(
+                select(LearnerSpecialRequest.skill_name, CoachInterest.date, CoachInterest.time, CoachInterest.username)
+                .join(CoachInterest, CoachInterest.learner_request_uuid == LearnerSpecialRequest.uuid)
+                .where(LearnerSpecialRequest.status == "finding_coach")
+                .order_by(LearnerSpecialRequest.skill_name, CoachInterest.date, CoachInterest.time)
+            ).all()

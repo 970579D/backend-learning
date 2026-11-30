@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from models.exam_model import (
     BookingRequest, BookingResponse, CheckInRequest, ExamAssessmentResponse, ExamResultRequest,
     ExamResultResponse, ExamSession, ExamSessionRequest, ExamSessionResponse,
-    ExamSessionStatusRequest, VerifyRequest,
+    ExamSessionStatusRequest, SpecialSessionRequest, SpecialSkillOption, SpecialTimeOption, VerifyRequest,
 )
 from models.response_model import Response_Model
 from repositories.exam_repository import ExamRepository
@@ -27,12 +27,13 @@ class ExamService:
         return -(-total_score * pass_percent // 100)
 
     def to_session_response(
-        self, session: ExamSession, booking_count: int = 0, booked: bool = False, passed: bool = False
-    ) -> ExamSessionResponse:
+            self, session: ExamSession, booking_count: int = 0, booked: bool = False, passed: bool = False
+        ) -> ExamSessionResponse:
         return ExamSessionResponse(
             uuid=session.uuid,
             exam_time=session.exam_time,
             skill=session.skill,
+            session_type=session.session_type,
             total_score=session.total_score,
             pass_percent=session.pass_percent,
             pass_score=self.pass_mark(session.total_score, session.pass_percent),
@@ -89,15 +90,15 @@ class ExamService:
         response.data = self.to_session_response(session)
         return response
 
-    def list_sessions(self, db: Session) -> Response_Model[list[ExamSessionResponse]]:
+    def list_sessions(self, db: Session, session_type: str = "normal") -> Response_Model[list[ExamSessionResponse]]:
         response: Response_Model = Response_Model(status="success", message="OK")
-
-        rows = self.repository.list_sessions(db)
+        
+        rows = self.repository.list_sessions(db, session_type)
         sessions: list[ExamSessionResponse] = []
-
+        
         for session, booking_count in rows:
             sessions.append(self.to_session_response(session, booking_count=booking_count))
-
+        
         response.data = sessions
         return response
 
@@ -318,4 +319,48 @@ class ExamService:
         )
 
         response.data = result
+        return response
+
+    def list_special_options(self, db: Session) -> Response_Model[list[SpecialSkillOption]]:
+        response: Response_Model = Response_Model(status="success", message="OK")
+
+        grouped: dict[str, dict[datetime, list[str]]] = {}
+        for skill, day, slot, username in self.repository.find_special_interests(db):
+            when: datetime = datetime.combine(day, slot, tzinfo=EXAM_TIMEZONE)
+            grouped.setdefault(skill, {}).setdefault(when, []).append(username)
+
+        options: list[SpecialSkillOption] = []
+        for skill, times in grouped.items():
+            options.append(
+                SpecialSkillOption(
+                    skill=skill,
+                    times=[
+                        SpecialTimeOption(exam_time=when, coaches=sorted(set(names)))
+                        for when, names in sorted(times.items())
+                    ],
+                )
+            )
+
+        response.data = options
+        return response
+
+    def create_special_session(self, db: Session, req: SpecialSessionRequest) -> Response_Model[ExamSessionResponse]:
+        response: Response_Model = Response_Model(status="success", message="Special exam session created successfully")
+        exam_time: datetime = req.exam_time if req.exam_time.tzinfo else req.exam_time.replace(tzinfo=timezone.utc)
+
+        if exam_time <= datetime.now(timezone.utc):
+            response.status = "error"
+            response.message = "Exam time must be in the future"
+            return response
+
+        if not self.repository.skill_exists(db, req.skill):
+            response.status = "error"
+            response.message = "Skill does not exist"
+            return response
+
+        session: ExamSession = self.repository.create_session(
+            db, exam_time, req.skill, req.total_score, req.pass_percent, "special"
+        )
+
+        response.data = self.to_session_response(session)
         return response
