@@ -11,7 +11,7 @@ from models.request_model import (
 from models.requirement_model import LearnerRequirement
 from models.response_model import Response_Model
 from models.special_request_model import (
-    AdminSpecialRequestResponse, LearnerSpecialRequest, SpecialRequestCreate, SpecialRequestResponse,
+    AdminSpecialRequestResponse, LearnerSpecialRequest, SpecialExamResponse, SpecialRequestCreate, SpecialRequestResponse,
 )
 from repositories.request_repository import RequestRepository
 from datetime import date as dt_date, datetime, time as dt_time, timezone
@@ -26,7 +26,7 @@ OTHER_CATEGORY = "Other"
 INTEREST_TIMEZONE = ZoneInfo("Asia/Bangkok")
 INTEREST_FIRST_MINUTE = 8 * 60
 INTEREST_LAST_MINUTE = 21 * 60
-
+PASS_PERCENT_ROUNDING = 100
 
 class RequestService:
 
@@ -378,26 +378,44 @@ class RequestService:
         return response
 
     def find_special_for_coach(self, db: Session, username: str) -> Response_Model[list[CoachSpecialResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
-
+        response: Response_Model = Response_Model(status="success", message="OK")    
         coach = self.repository.find_coach(db, username)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
             return response
-
         requests: list[LearnerSpecialRequest] = self.repository.find_finding_special(db)
         if not requests:
             response.data = []
             return response
-
         count: dict[UUID, int] = defaultdict(int)
         own: dict[UUID, CoachInterest] = {}
         for interest, _ in self.repository.find_interests(db, [r.uuid for r in requests]):
             count[interest.learner_request_uuid] += 1
             if interest.username == username:
                 own[interest.learner_request_uuid] = interest
-
+ 
+        skills: list[str] = list({r.skill_name for r in requests})
+        sessions = self.repository.find_open_special_sessions(db, skills)
+        booked: set[UUID] = (
+            self.repository.find_booked_sessions(db, username, [s.uuid for s in sessions]) if sessions else set()
+        )
+        passed: set[str] = self.repository.find_passed_skills(db, username)
+        
+        exams_by_skill: dict[str, list[SpecialExamResponse]] = defaultdict(list)
+        for session in sessions:
+            exams_by_skill[session.skill].append(
+                SpecialExamResponse(
+                    uuid=session.uuid,
+                    exam_time=session.exam_time,
+                    total_score=session.total_score,
+                    pass_percent=session.pass_percent,
+                    pass_score=-(-session.total_score * session.pass_percent // PASS_PERCENT_ROUNDING),
+                    booked=session.uuid in booked,
+                    passed=session.skill in passed,
+                )
+            )
+        
         items: list[CoachSpecialResponse] = []
         for request in requests:
             mine = own.get(request.uuid)
@@ -412,9 +430,9 @@ class RequestService:
                     interested=mine is not None,
                     interest_date=mine.date.isoformat() if mine else None,
                     interest_time=mine.time.strftime("%H:%M") if mine else None,
+                    exams=exams_by_skill.get(request.skill_name, []),
                 )
             )
-
         response.data = items
         return response
 

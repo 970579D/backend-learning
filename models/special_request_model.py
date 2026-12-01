@@ -111,3 +111,25 @@ class CoachSpecialResponse(BaseModel):
     interested: bool
     interest_date: Optional[str] = None
     interest_time: Optional[str] = None
+
+class SpecialExamResponse(BaseModel):
+    uuid: UUID
+    exam_time: datetime
+    total_score: int
+    pass_percent: int
+    pass_score: int
+    booked: bool
+    passed: bool
+
+
+class CoachSpecialResponse(BaseModel):
+    uuid: UUID
+    skill_name: str
+    category: str
+    description: str
+    create_date: datetime
+    interest_count: int
+    interested: bool
+    interest_date: Optional[str] = None
+    interest_time: Optional[str] = None
+    exams: list[SpecialExamResponse] = []

@@ -1,16 +1,15 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from models.coach_detail_model import CoachDetail
-from models.exam_model import ExamBooking, ExamSession
+from models.exam_model import ExamBooking, ExamSession, CheckIn
 from models.request_model import LearnerRequest
 from models.requirement_model import LearnerRequirement
 from models.skill_model import Assessment, AssessmentAttempt, Skill, SkillCategory, coach_skill
 from models.special_request_model import LearnerSpecialRequest, CoachInterest
 from models.user_model import CoachProfile, Learner
-
 
 class RequestRepository:
 
@@ -193,3 +192,36 @@ class RequestRepository:
         db.commit()
         db.refresh(interest)
         return interest
+
+    def find_open_special_sessions(self, db: Session, skills: list[str]) -> list[ExamSession]:
+        return list(
+            db.scalars(
+                select(ExamSession)
+                .where(
+                    ExamSession.session_type == "special",
+                    ExamSession.status == "open",
+                    ExamSession.skill.in_(skills),
+                    ExamSession.exam_time > func.now(),
+                )
+                .order_by(ExamSession.exam_time)
+            ).all()
+        )
+
+    def find_booked_sessions(self, db: Session, username: str, session_uuids: list[UUID]) -> set[UUID]:
+        return set(
+            db.scalars(
+                select(ExamBooking.session_uuid).where(
+                    ExamBooking.username == username,
+                    ExamBooking.session_uuid.in_(session_uuids),
+            )
+            ).all()
+        )
+
+    def find_passed_skills(self, db: Session, username: str) -> set[str]:
+        return set(
+            db.scalars(
+                select(Assessment.assessment_skill).where(
+                    Assessment.username == username, Assessment.status == "pass"
+                )
+            ).all()
+        )
