@@ -100,3 +100,11 @@ class LearnerMatchResponse(BaseModel):
 class PhoneResponse(BaseModel):
     username: str
     phone: Optional[str] = None
+
+class LearnerMatchResponse(BaseModel):
+    uuid: UUID
+    skill: str
+    description: str
+    create_date: datetime
+    special: bool = False
+    coaches: list[MatchCoachResponse] = []

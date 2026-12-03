@@ -129,94 +129,6 @@ class RequestService:
         response.data = items
         return response
 
-    def find_learner_match(self, db: Session, username: str) -> Response_Model[list[LearnerMatchResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
-
-        learner = self.repository.find_learner(db, username)
-        if learner is None:
-            response.status = "error"
-            response.message = "User does not exist"
-            return response
-
-        requests: list[LearnerRequest] = self.repository.find_learner_requests(db, username)
-        if not requests:
-            response.data = []
-            return response
-
-        skills: list[str] = list({r.skill for r in requests})
-        rows = self.repository.find_matching_coaches(db, skills)
-        usernames: list[str] = list({coach.username for _, coach, _ in rows})
-        best = self.best_scores(db, skills, usernames)
-
-        by_skill: dict[str, list[MatchCoachResponse]] = defaultdict(list)
-        for skill, coach, detail in rows:
-            score, total_score, total_attempt = best.get((coach.username, skill), (0, 100, 0))
-            by_skill[skill].append(
-                MatchCoachResponse(
-                    username=coach.username,
-                    firstname=coach.firstname,
-                    lastname=coach.lastname,
-                    image_path=coach.image_path,
-                    about_coach=detail.about_coach if detail else None,
-                    course_description=detail.course_description if detail else None,
-                    cost=detail.cost if detail else None,
-                    place_to_coach=detail.place_to_coach if detail else None,
-                    coaching_mode=detail.coaching_mode if detail else None,
-                    best_score=score,
-                    best_total_score=total_score,
-                    best_percent=round(score * 100 / total_score),
-                    total_attempt=total_attempt,
-                )
-            )
-
-        for coaches in by_skill.values():
-            coaches.sort(key=lambda c: (-c.best_percent, -c.best_score, c.username))
-
-        items: list[LearnerMatchResponse] = []
-        for request in requests:
-            items.append(
-                LearnerMatchResponse(
-                    uuid=request.uuid,
-                    skill=request.skill,
-                    description=request.description,
-                    create_date=request.create_date,
-                    coaches=by_skill.get(request.skill, []),
-                )
-            )
-
-        response.data = items
-        return response
-
-    def find_request(self, db: Session, username: str) -> Response_Model[list[MatchRequestResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
-
-        coach = self.repository.find_coach(db, username)
-        if coach is None:
-            response.status = "error"
-            response.message = "User does not exist"
-            return response
-
-        items: list[MatchRequestResponse] = []
-        for request, learner, requirement in self.repository.find_request(db, username):
-            items.append(
-                MatchRequestResponse(
-                    uuid=request.uuid,
-                    skill=request.skill,
-                    description=request.description,
-                    create_date=request.create_date,
-                    learner=LearnerInfo(
-                        username=learner.username,
-                        firstname=learner.firstname,
-                        lastname=learner.lastname,
-                        image_path=learner.image_path,
-                    ),
-                    requirement=self.to_requirement(requirement),
-                )
-            )
-
-        response.data = items
-        return response
-
     def find_learner_phone(self, db: Session, coach_username: str, request_uuid: UUID) -> Response_Model[PhoneResponse]:
         response: Response_Model = Response_Model(status="success", message="OK")
 
@@ -503,3 +415,80 @@ class RequestService:
             date=interest.date.isoformat(),
             time=interest.time.strftime("%H:%M"),
         )
+
+    def find_learner_match(self, db: Session, username: str) -> Response_Model[list[LearnerMatchResponse]]:
+        response: Response_Model = Response_Model(status="success", message="OK")
+    
+        learner = self.repository.find_learner(db, username)
+        if learner is None:
+            response.status = "error"
+            response.message = "User does not exist"
+            return response
+    
+        requests: list[LearnerRequest] = self.repository.find_learner_requests(db, username)
+        specials: list[LearnerSpecialRequest] = self.repository.find_special_by_learner(db, username)
+        if not requests and not specials:
+            response.data = []
+            return response
+    
+        normal_skills: set[str] = {r.skill for r in requests}
+        skills: list[str] = list(normal_skills | {s.skill_name for s in specials})
+        rows = self.repository.find_matching_coaches(db, skills)
+        usernames: list[str] = list({coach.username for _, coach, _ in rows})
+        best = self.best_scores(db, skills, usernames)
+    
+        by_skill: dict[str, list[MatchCoachResponse]] = defaultdict(list)
+        for skill, coach, detail in rows:
+            score, total_score, total_attempt = best.get((coach.username, skill), (0, 100, 0))
+            by_skill[skill].append(
+                MatchCoachResponse(
+                    username=coach.username,
+                    firstname=coach.firstname,
+                    lastname=coach.lastname,
+                    image_path=coach.image_path,
+                    about_coach=detail.about_coach if detail else None,
+                    course_description=detail.course_description if detail else None,
+                    cost=detail.cost if detail else None,
+                    place_to_coach=detail.place_to_coach if detail else None,
+                    coaching_mode=detail.coaching_mode if detail else None,
+                    best_score=score,
+                    best_total_score=total_score,
+                    best_percent=round(score * 100 / total_score),
+                    total_attempt=total_attempt,
+                )
+            )
+    
+        for coaches in by_skill.values():
+            coaches.sort(key=lambda c: (-c.best_percent, -c.best_score, c.username))
+    
+        items: list[LearnerMatchResponse] = []
+        for request in requests:
+            items.append(
+                LearnerMatchResponse(
+                    uuid=request.uuid,
+                    skill=request.skill,
+                    description=request.description,
+                    create_date=request.create_date,
+                    coaches=by_skill.get(request.skill, []),
+                )
+            )
+    
+        for special in specials:
+            if special.skill_name in normal_skills:
+                continue
+            coaches = by_skill.get(special.skill_name, [])
+            if not coaches:
+                continue
+            items.append(
+                LearnerMatchResponse(
+                    uuid=special.uuid,
+                    skill=special.skill_name,
+                    description=special.description,
+                    create_date=special.create_date,
+                    special=True,
+                    coaches=coaches,
+                )
+            )
+    
+        response.data = items
+        return response
