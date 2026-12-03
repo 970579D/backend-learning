@@ -50,6 +50,7 @@ class ExamService:
             session_uuid=booking.session_uuid,
             skill=session.skill,
             exam_time=session.exam_time,
+            session_type=session.session_type,
             session_status=session.status,
             checked_in=check_in is not None,
             verified=bool(check_in and check_in.verify),

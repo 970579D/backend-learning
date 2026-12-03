@@ -120,6 +120,7 @@ class BookingResponse(BaseModel):
     skill: str
     exam_time: datetime
     session_status: str
+    session_type: str = "normal"
     checked_in: bool
     verified: bool
     assessed: bool = False
