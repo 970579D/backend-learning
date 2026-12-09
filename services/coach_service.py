@@ -10,7 +10,7 @@ from models.response_model import Response_Model
 from models.skill_model import AssessmentResponse, AttemptData
 from models.user_model import CoachProfile, NameRequest, User, UserResponse
 from repositories.coach_repository import CoachRepository
-from utils.image_storage import delete_avatar, save_avatar
+from utils.image_storage import delete_avatar, save_avatar, ImageError
 from utils.phone import normalize_phone
 
 MAX_ABOUT = 1000
@@ -24,12 +24,13 @@ class CoachService:
         self.repository = CoachRepository()
 
     def find_user(self, db: Session, username: str) -> Response_Model[UserResponse]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         coach: User = self.repository.find_user(db, {"username": username}, isPassword=False)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         skills = self.repository.find_skills(db, username)
@@ -50,45 +51,52 @@ class CoachService:
         return response
 
     def create(self, db: Session, req: CoachRegisterRequest) -> Response_Model[UserResponse]:
-        response: Response_Model = Response_Model(status="success", message="User created successfully")
+        response: Response_Model = Response_Model(status="success", message="User created successfully", code="user_created")
 
         existing_user = self.repository.find_user(db, {"username": req.username}, isPassword=False)
         if existing_user:
             response.status = "error"
             response.message = "User already exists"
+            response.code = "user_exists"
             return response
 
         phone: str | None = normalize_phone(req.phone)
         if phone is None:
             response.status = "error"
             response.message = "Phone number must be 9 to 15 digits"
+            response.code = "phone_invalid_min_9_max_15"
             return response
 
         about_coach: str = req.detail.about_coach.strip()
         if not about_coach:
             response.status = "error"
             response.message = "About coach is required"
+            response.code = "about_required"
             return response
 
         if len(about_coach) > MAX_ABOUT:
             response.status = "error"
             response.message = f"About coach must be {MAX_ABOUT} characters or fewer"
+            response.code = f"about_too_long_max_{MAX_ABOUT}"
             return response
 
         course_description: str = req.detail.course_description.strip()
         if not course_description:
             response.status = "error"
             response.message = "Course description is required"
+            response.code = "course_required"
             return response
 
         if len(course_description) > MAX_COURSE:
             response.status = "error"
             response.message = f"Course description must be {MAX_COURSE} characters or fewer"
+            response.code = f"course_too_long_max_{MAX_COURSE}"
             return response
 
         if req.detail.cost < 0 or req.detail.cost > MAX_COST:
             response.status = "error"
             response.message = f"Cost must be between 0 and {MAX_COST}"
+            response.code = f"cost_out_of_range_max_{MAX_COST}"
             return response
 
         coach: CoachProfile = CoachProfile(
@@ -113,6 +121,7 @@ class CoachService:
             db.rollback()
             response.status = "error"
             response.message = "User already exists"
+            response.code = "user_exists"
             return response
 
         created: CoachProfile = self.repository.find_user(db, {"username": req.username}, isPassword=False)
@@ -133,19 +142,21 @@ class CoachService:
         return response
 
     def update_image(self, db: Session, username: str, file: UploadFile) -> Response_Model[dict]:
-        response: Response_Model = Response_Model(status="success", message="Image updated successfully")
+        response: Response_Model = Response_Model(status="success", message="Image updated successfully", code="image_updated")
 
         coach: User = self.repository.find_user(db, {"username": username}, isPassword=False)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         try:
             name = save_avatar(file)
-        except ValueError as e:
+        except ImageError as e:
             response.status = "error"
             response.message = str(e)
+            response.code = e.code
             return response
 
         previous = coach.image_path
@@ -153,6 +164,7 @@ class CoachService:
             delete_avatar(name)
             response.status = "error"
             response.message = "Could not save image"
+            response.code = "image_save_failed"
             return response
 
         delete_avatar(previous)
@@ -160,12 +172,13 @@ class CoachService:
         return response
 
     def delete_image(self, db: Session, username: str) -> Response_Model[dict]:
-        response: Response_Model = Response_Model(status="success", message="Image removed")
+        response: Response_Model = Response_Model(status="success", message="Image removed", code="image_removed")
 
         coach: User = self.repository.find_user(db, {"username": username}, isPassword=False)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         previous = coach.image_path
@@ -176,12 +189,13 @@ class CoachService:
         return response
 
     def update_name(self, db: Session, username: str, req: NameRequest) -> Response_Model[dict]:
-        response: Response_Model = Response_Model(status="success", message="Name updated successfully")
+        response: Response_Model = Response_Model(status="success", message="Name updated successfully", code="name_updated")
 
         coach: User = self.repository.find_user(db, {"username": username}, isPassword=False)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         firstname: str = req.firstname.strip()
@@ -189,28 +203,32 @@ class CoachService:
         if not firstname or not lastname:
             response.status = "error"
             response.message = "First name and last name are required"
+            response.code = "names_required"
             return response
 
         if len(firstname) > 50 or len(lastname) > 50:
             response.status = "error"
             response.message = "Names must be 50 characters or fewer"
+            response.code = "names_too_long_max_50"
             return response
 
         if not self.repository.update_name(db, username, firstname, lastname):
             response.status = "error"
             response.message = "Could not update name"
+            response.code = "name_update_failed"
             return response
 
         response.data = {"username": username, "firstname": firstname, "lastname": lastname}
         return response
 
     def find_coach_assessment(self, db: Session, username: str) -> Response_Model[list[AssessmentResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         coach: User = self.repository.find_user(db, {"username": username}, isPassword=False)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         assessments = self.repository.find_assessment(db, username)

@@ -27,6 +27,7 @@ INTEREST_TIMEZONE = ZoneInfo("Asia/Bangkok")
 INTEREST_FIRST_MINUTE = 8 * 60
 INTEREST_LAST_MINUTE = 21 * 60
 PASS_PERCENT_ROUNDING = 100
+MATCH_SPECIAL_STATUSES = ("finding_coach", "approved")
 
 class RequestService:
 
@@ -81,25 +82,28 @@ class RequestService:
 
     def create_request(self, db: Session, req: LearnerRequestCreate) -> Response_Model[LearnerRequestResponse]:
         response: Response_Model = Response_Model(
-            status="success", message="Requested, waiting for coach response"
+            status="success", message="Requested, waiting for coach response", code="skill_requested"
         )
 
         learner = self.repository.find_learner(db, req.username)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         skill: str = req.skill.strip()
         if not self.repository.skill_exists(db, skill):
             response.status = "error"
             response.message = "Skill does not exist"
+            response.code = "skill_not_found"
             return response
 
         description: str = req.description.strip()
         if len(description) > MAX_DESCRIPTION:
             response.status = "error"
             response.message = f"Description must be {MAX_DESCRIPTION} characters or fewer"
+            response.code = f"description_too_long_max_{MAX_DESCRIPTION}"
             return response
 
         try:
@@ -108,18 +112,20 @@ class RequestService:
             db.rollback()
             response.status = "error"
             response.message = "You have already requested this skill"
+            response.code = "already_requested"
             return response
 
         response.data = self.to_learner_request(request)
         return response
 
     def find_learner_requests(self, db: Session, username: str) -> Response_Model[list[LearnerRequestResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         learner = self.repository.find_learner(db, username)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         items: list[LearnerRequestResponse] = []
@@ -129,13 +135,89 @@ class RequestService:
         response.data = items
         return response
 
+    def find_learner_match(self, db: Session, username: str) -> Response_Model[list[LearnerMatchResponse]]:
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
+
+        learner = self.repository.find_learner(db, username)
+        if learner is None:
+            response.status = "error"
+            response.message = "User does not exist"
+            response.code = "user_not_found"
+            return response
+
+        requests: list[LearnerRequest] = self.repository.find_learner_requests(db, username)
+        specials: list[LearnerSpecialRequest] = [
+            s for s in self.repository.find_special_by_learner(db, username) if s.status in MATCH_SPECIAL_STATUSES
+        ]
+
+        skills: list[str] = list({r.skill for r in requests} | {s.skill_name for s in specials})
+        rows = self.repository.find_matching_coaches(db, skills) if skills else []
+
+        coaches_by_skill: dict[str, list] = defaultdict(list)
+        for skill, coach, detail in rows:
+            coaches_by_skill[skill].append((coach, detail))
+
+        best = self.best_scores(db, skills, list({coach.username for _, coach, _ in rows}))
+
+        def build_coaches(skill: str) -> list[MatchCoachResponse]:
+            coaches: list[MatchCoachResponse] = []
+            for coach, detail in coaches_by_skill.get(skill, []):
+                score, total_score, total_attempt = best.get((coach.username, skill), (0, 100, 0))
+                coaches.append(
+                    MatchCoachResponse(
+                        username=coach.username,
+                        firstname=coach.firstname,
+                        lastname=coach.lastname,
+                        image_path=coach.image_path,
+                        about_coach=detail.about_coach if detail else None,
+                        course_description=detail.course_description if detail else None,
+                        cost=detail.cost if detail else None,
+                        place_to_coach=detail.place_to_coach if detail else None,
+                        coaching_mode=detail.coaching_mode if detail else None,
+                        best_score=score,
+                        best_total_score=total_score,
+                        best_percent=round(score * PASS_PERCENT_ROUNDING / total_score) if total_score else 0,
+                        total_attempt=total_attempt,
+                    )
+                )
+            coaches.sort(key=lambda c: (-c.best_percent, c.firstname))
+            return coaches
+
+        matches: list[LearnerMatchResponse] = [
+            LearnerMatchResponse(
+                uuid=r.uuid,
+                skill=r.skill,
+                description=r.description,
+                create_date=r.create_date,
+                special=False,
+                coaches=build_coaches(r.skill),
+            )
+            for r in requests
+        ]
+        matches += [
+            LearnerMatchResponse(
+                uuid=s.uuid,
+                skill=s.skill_name,
+                description=s.description,
+                create_date=s.create_date,
+                special=True,
+                coaches=build_coaches(s.skill_name),
+            )
+            for s in specials
+        ]
+        matches.sort(key=lambda m: m.create_date, reverse=True)
+
+        response.data = matches
+        return response
+
     def find_request(self, db: Session, username: str) -> Response_Model[list[MatchRequestResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         coach = self.repository.find_coach(db, username)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         items: list[MatchRequestResponse] = []
@@ -160,92 +242,110 @@ class RequestService:
         return response
 
     def find_learner_phone(self, db: Session, coach_username: str, request_uuid: UUID) -> Response_Model[PhoneResponse]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         coach = self.repository.find_coach(db, coach_username)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         request: LearnerRequest = self.repository.find_request_by_uuid(db, request_uuid)
         if request is None:
             response.status = "error"
             response.message = "Request does not exist"
+            response.code = "request_not_found"
             return response
 
         if not self.repository.coach_has_skill(db, coach_username, request.skill):
             response.status = "error"
             response.message = "You have not passed this skill yet"
+            response.code = "skill_not_passed"
             return response
 
         learner = self.repository.find_learner(db, request.username)
         if learner is None:
             response.status = "error"
             response.message = "Learner does not exist"
+            response.code = "learner_not_found"
             return response
 
         response.data = PhoneResponse(username=learner.username, phone=learner.phone)
         return response
 
     def find_coach_phone(self, db: Session, learner_username: str, coach_username: str) -> Response_Model[PhoneResponse]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         learner = self.repository.find_learner(db, learner_username)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         coach = self.repository.find_coach(db, coach_username)
         if coach is None:
             response.status = "error"
             response.message = "Coach does not exist"
+            response.code = "coach_not_found"
             return response
 
-        if not self.repository.learner_requested_coach_skill(db, learner_username, coach_username):
+        if not (
+            self.repository.learner_requested_coach_skill(db, learner_username, coach_username)
+            or self.repository.learner_special_matches_coach(
+                db, learner_username, coach_username, MATCH_SPECIAL_STATUSES
+            )
+        ):
             response.status = "error"
             response.message = "This coach does not match your requests"
+            response.code = "coach_not_matched"
             return response
 
         response.data = PhoneResponse(username=coach.username, phone=coach.phone)
         return response
 
     def create_special_request(self, db: Session, req: SpecialRequestCreate) -> Response_Model[SpecialRequestResponse]:
-        response: Response_Model = Response_Model(status="success", message="Requested, waiting for admin")
+        response: Response_Model = Response_Model(status="success", message="Requested, waiting for admin", code="special_requested")
 
         learner = self.repository.find_learner(db, req.username)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         skill_name: str = req.skill_name.strip()
         if not skill_name:
             response.status = "error"
             response.message = "Skill name is required"
+            response.code = "skill_name_required"
             return response
 
         if len(skill_name) > MAX_NAME:
             response.status = "error"
             response.message = f"Skill name must be {MAX_NAME} characters or fewer"
+            response.code = f"skill_name_too_long_max_{MAX_NAME}"
             return response
 
         category: str = req.category.strip()
         if category != OTHER_CATEGORY and not self.repository.category_exists(db, category):
             response.status = "error"
             response.message = "Category does not exist"
+            response.code = "category_not_found"
             return response
 
         description: str = req.description.strip()
         if len(description) > MAX_DESCRIPTION:
             response.status = "error"
             response.message = f"Description must be {MAX_DESCRIPTION} characters or fewer"
+            response.code = f"description_too_long_max_{MAX_DESCRIPTION}"
             return response
 
         if self.repository.waiting_special_exists(db, req.username, skill_name):
             response.status = "error"
             response.message = "You already have a waiting request for this skill"
+            response.code = "special_waiting_exists"
             return response
 
         request = self.repository.create_special_request(db, req.username, skill_name, category, description)
@@ -254,12 +354,13 @@ class RequestService:
         return response
 
     def find_special_by_learner(self, db: Session, username: str) -> Response_Model[list[SpecialRequestResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         learner = self.repository.find_learner(db, username)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         items: list[SpecialRequestResponse] = []
@@ -270,7 +371,7 @@ class RequestService:
         return response
 
     def find_all_special(self, db: Session) -> Response_Model[list[AdminSpecialRequestResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         rows = self.repository.find_all_special(db)
 
@@ -301,17 +402,19 @@ class RequestService:
         return response
 
     def start_finding(self, db: Session, request_uuid: UUID) -> Response_Model[SpecialRequestResponse]:
-        response: Response_Model = Response_Model(status="success", message="Finding a coach")
+        response: Response_Model = Response_Model(status="success", message="Finding a coach", code="finding_coach")
 
         request: LearnerSpecialRequest = self.repository.find_special_by_uuid(db, request_uuid)
         if request is None:
             response.status = "error"
             response.message = "Request does not exist"
+            response.code = "request_not_found"
             return response
 
         if request.status != "waiting":
             response.status = "error"
             response.message = "Only a waiting request can start finding a coach"
+            response.code = "request_not_waiting"
             return response
 
         request = self.repository.set_special_status(db, request, "finding_coach")
@@ -320,11 +423,12 @@ class RequestService:
         return response
 
     def find_special_for_coach(self, db: Session, username: str) -> Response_Model[list[CoachSpecialResponse]]:
-        response: Response_Model = Response_Model(status="success", message="OK")    
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")    
         coach = self.repository.find_coach(db, username)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
         requests: list[LearnerSpecialRequest] = self.repository.find_finding_special(db)
         if not requests:
@@ -379,23 +483,26 @@ class RequestService:
         return response
 
     def create_interest(self, db: Session, req: CoachInterestCreate) -> Response_Model[InterestedCoachResponse]:
-        response: Response_Model = Response_Model(status="success", message="Interest saved")
+        response: Response_Model = Response_Model(status="success", message="Interest saved", code="interest_saved")
 
         coach = self.repository.find_coach(db, req.username)
         if coach is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         request: LearnerSpecialRequest = self.repository.find_special_by_uuid(db, req.request_uuid)
         if request is None:
             response.status = "error"
             response.message = "Request does not exist"
+            response.code = "request_not_found"
             return response
 
         if request.status != "finding_coach":
             response.status = "error"
             response.message = "This request is not looking for a coach"
+            response.code = "request_not_finding"
             return response
 
         try:
@@ -404,6 +511,7 @@ class RequestService:
         except ValueError:
             response.status = "error"
             response.message = "Date or time is not valid"
+            response.code = "datetime_invalid"
             return response
 
         minutes: int = slot.hour * 60 + slot.minute
@@ -416,12 +524,14 @@ class RequestService:
         ):
             response.status = "error"
             response.message = "Time must be between 08:00 and 21:00 in 15-minute steps"
+            response.code = "time_slot_invalid"
             return response
 
         when: datetime = datetime.combine(day, slot, tzinfo=INTEREST_TIMEZONE)
         if when <= datetime.now(timezone.utc):
             response.status = "error"
             response.message = "Date and time must be in the future"
+            response.code = "datetime_past"
             return response
 
         try:
@@ -430,6 +540,7 @@ class RequestService:
             db.rollback()
             response.status = "error"
             response.message = "You have already shown interest in this request"
+            response.code = "already_interested"
             return response
 
         response.data = self.to_interest(interest, coach)
@@ -445,5 +556,3 @@ class RequestService:
             date=interest.date.isoformat(),
             time=interest.time.strftime("%H:%M"),
         )
-
-    

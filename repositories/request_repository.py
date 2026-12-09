@@ -52,6 +52,24 @@ class RequestRepository:
             is not None
         )
 
+    def learner_special_matches_coach(
+        self, db: Session, learner_username: str, coach_username: str, statuses: tuple[str, ...]
+    ) -> bool:
+        return (
+            db.scalar(
+                select(LearnerSpecialRequest.id)
+                .join(coach_skill, coach_skill.c.skill_name == LearnerSpecialRequest.skill_name)
+                .where(
+                    LearnerSpecialRequest.username == learner_username,
+                    LearnerSpecialRequest.status.in_(statuses),
+                    coach_skill.c.username == coach_username,
+                    coach_skill.c.status == "active",
+                )
+                .limit(1)
+            )
+            is not None
+        )
+
     def find_request_by_uuid(self, db: Session, request_uuid: UUID) -> LearnerRequest | None:
         return db.scalar(select(LearnerRequest).where(LearnerRequest.uuid == request_uuid))
 

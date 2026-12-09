@@ -6,7 +6,7 @@ from models.requirement_model import LearnerRegisterRequest, LearnerRequirement
 from models.response_model import Response_Model
 from models.user_model import Learner, LearnerResponse, NameRequest
 from repositories.learner_repository import LearnerRepository
-from utils.image_storage import delete_avatar, save_avatar
+from utils.image_storage import delete_avatar, save_avatar, ImageError
 from utils.phone import normalize_phone
 
 
@@ -16,12 +16,13 @@ class LearnerService:
         self.repository = LearnerRepository()
 
     def find_user(self, db: Session, username: str) -> Response_Model[LearnerResponse]:
-        response: Response_Model = Response_Model(status="success", message="OK")
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         learner: Learner = self.repository.find_user(db, {"username": username}, isPassword=False)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         result: LearnerResponse = LearnerResponse(
@@ -38,18 +39,20 @@ class LearnerService:
         return response
 
     def create(self, db: Session, req: LearnerRegisterRequest) -> Response_Model[LearnerResponse]:
-        response: Response_Model = Response_Model(status="success", message="User created successfully")
+        response: Response_Model = Response_Model(status="success", message="User created successfully", code="user_created")
 
         existing_user = self.repository.find_user(db, {"username": req.username}, isPassword=False)
         if existing_user:
             response.status = "error"
             response.message = "User already exists"
+            response.code = "user_exists"
             return response
 
         phone: str | None = normalize_phone(req.phone)
         if phone is None:
             response.status = "error"
             response.message = "Phone number must be 9 to 15 digits"
+            response.code = "phone_invalid_min_9_max_15"
             return response
 
         learner: Learner = Learner(
@@ -70,6 +73,7 @@ class LearnerService:
             db.rollback()
             response.status = "error"
             response.message = "User already exists"
+            response.code = "user_exists"
             return response
 
         created: Learner = self.repository.find_user(db, {"username": req.username}, isPassword=False)
@@ -88,19 +92,21 @@ class LearnerService:
         return response
 
     def update_image(self, db: Session, username: str, file: UploadFile) -> Response_Model[dict]:
-        response: Response_Model = Response_Model(status="success", message="Image updated successfully")
+        response: Response_Model = Response_Model(status="success", message="Image updated successfully", code="image_updated")
 
         learner: Learner = self.repository.find_user(db, {"username": username}, isPassword=False)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         try:
             name = save_avatar(file)
-        except ValueError as e:
+        except ImageError as e:
             response.status = "error"
             response.message = str(e)
+            response.code = e.code
             return response
 
         previous = learner.image_path
@@ -108,6 +114,7 @@ class LearnerService:
             delete_avatar(name)
             response.status = "error"
             response.message = "Could not save image"
+            response.code = "image_save_failed"
             return response
 
         delete_avatar(previous)
@@ -115,12 +122,13 @@ class LearnerService:
         return response
 
     def delete_image(self, db: Session, username: str) -> Response_Model[dict]:
-        response: Response_Model = Response_Model(status="success", message="Image removed")
+        response: Response_Model = Response_Model(status="success", message="Image removed", code="image_removed")
 
         learner: Learner = self.repository.find_user(db, {"username": username}, isPassword=False)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         previous = learner.image_path
@@ -131,12 +139,13 @@ class LearnerService:
         return response
 
     def update_name(self, db: Session, username: str, req: NameRequest) -> Response_Model[dict]:
-        response: Response_Model = Response_Model(status="success", message="Name updated successfully")
+        response: Response_Model = Response_Model(status="success", message="Name updated successfully", code="name_updated")
 
         learner: Learner = self.repository.find_user(db, {"username": username}, isPassword=False)
         if learner is None:
             response.status = "error"
             response.message = "User does not exist"
+            response.code = "user_not_found"
             return response
 
         firstname: str = req.firstname.strip()
@@ -144,16 +153,19 @@ class LearnerService:
         if not firstname or not lastname:
             response.status = "error"
             response.message = "First name and last name are required"
+            response.code = "names_required"
             return response
 
         if len(firstname) > 50 or len(lastname) > 50:
             response.status = "error"
             response.message = "Names must be 50 characters or fewer"
+            response.code = "names_too_long_max_50"
             return response
 
         if not self.repository.update_name(db, username, firstname, lastname):
             response.status = "error"
             response.message = "Could not update name"
+            response.code = "name_update_failed"
             return response
 
         response.data = {"username": username, "firstname": firstname, "lastname": lastname}
