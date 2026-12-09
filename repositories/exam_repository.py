@@ -93,8 +93,9 @@ class ExamRepository:
 
     def list_attended(self, db: Session):
         return db.execute(
-            select(ExamBooking, ExamSession, AssessmentAttempt)
+            select(ExamBooking, ExamSession, AssessmentAttempt, Skill.skill_name_th)
             .join(ExamSession, ExamSession.uuid == ExamBooking.session_uuid)
+            .join(Skill, Skill.skill_name == ExamSession.skill)
             .join(CheckIn, CheckIn.exam_booking_uuid == ExamBooking.uuid)
             .outerjoin(AssessmentAttempt, AssessmentAttempt.id == ExamBooking.attempt_id)
             .where(CheckIn.verify.is_(True))
@@ -173,17 +174,25 @@ class ExamRepository:
 
     def list_sessions(self, db: Session, session_type: str = "normal"):
         return db.execute(
-            select(ExamSession, func.count(ExamBooking.id))
+            select(ExamSession, func.count(ExamBooking.id), Skill.skill_name_th)
+            .join(Skill, Skill.skill_name == ExamSession.skill)
             .outerjoin(ExamBooking, ExamBooking.session_uuid == ExamSession.uuid)
             .where(ExamSession.session_type == session_type)
-            .group_by(ExamSession.id)
+            .group_by(ExamSession.id, Skill.skill_name_th)
             .order_by(ExamSession.exam_time.desc())
         ).all()
 
     def find_special_interests(self, db: Session):
         return db.execute(
-                select(LearnerSpecialRequest.skill_name, CoachInterest.date, CoachInterest.time, CoachInterest.username)
+                select(
+                    LearnerSpecialRequest.skill_name,
+                    Skill.skill_name_th,
+                    CoachInterest.date,
+                    CoachInterest.time,
+                    CoachInterest.username,
+                )
                 .join(CoachInterest, CoachInterest.learner_request_uuid == LearnerSpecialRequest.uuid)
+                .outerjoin(Skill, Skill.skill_name == LearnerSpecialRequest.skill_name)
                 .where(LearnerSpecialRequest.status == "finding_coach")
                 .order_by(LearnerSpecialRequest.skill_name, CoachInterest.date, CoachInterest.time)
             ).all()

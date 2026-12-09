@@ -94,6 +94,8 @@ class InterestedCoachResponse(BaseModel):
 
 
 class AdminSpecialRequestResponse(SpecialRequestResponse):
+    skill_name_th: Optional[str] = None
+    category_th: Optional[str] = None
     username: str
     firstname: str
     lastname: str

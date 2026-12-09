@@ -40,6 +40,7 @@ class SkillCategory(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     category_name: Mapped[str] = mapped_column(String(100), unique=True)
+    category_name_th: Mapped[str | None] = mapped_column(String(100), unique=True)
     create_date: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -55,6 +56,7 @@ class Skill(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     skill_name: Mapped[str] = mapped_column(String(100), unique=True)
+    skill_name_th: Mapped[str | None] = mapped_column(String(100), unique=True)
     category_name: Mapped[str] = mapped_column(
         String(100),
         ForeignKey("skill_category.category_name", onupdate="CASCADE"),
@@ -155,22 +157,26 @@ class AssessmentResponse(BaseModel):
 
 class CategoryRequest(BaseModel):
     category_name: str = Field(min_length=1, max_length=100)
+    category_name_th: str
 
 
 class CategoryResponse(BaseModel):
     id: int
     category_name: str
+    category_name_th: str | None = None
     create_date: datetime
 
 
 class SkillRequest(BaseModel):
     skill_name: str = Field(min_length=1, max_length=100)
+    skill_name_th: str
     category_name: str
 
 
 class SkillResponse(BaseModel):
     id: int
     skill_name: str
+    skill_name_th: str | None = None
     category_name: str
     create_date: datetime
 

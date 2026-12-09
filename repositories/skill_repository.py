@@ -16,8 +16,11 @@ class SkillRepository:
     def find_category(self, db: Session, category_name: str) -> SkillCategory | None:
         return db.scalar(select(SkillCategory).where(SkillCategory.category_name == category_name))
 
-    def create_category(self, db: Session, category_name: str) -> SkillCategory:
-        category = SkillCategory(category_name=category_name)
+    def find_category_th(self, db: Session, category_name_th: str) -> SkillCategory | None:
+        return db.scalar(select(SkillCategory).where(SkillCategory.category_name_th == category_name_th))
+
+    def create_category(self, db: Session, category_name: str, category_name_th: str) -> SkillCategory:
+        category = SkillCategory(category_name=category_name, category_name_th=category_name_th)
         db.add(category)
         db.commit()
         db.refresh(category)
@@ -29,8 +32,11 @@ class SkillRepository:
     def find_skill(self, db: Session, skill_name: str) -> Skill | None:
         return db.scalar(select(Skill).where(Skill.skill_name == skill_name))
 
-    def create_skill(self, db: Session, skill_name: str, category_name: str) -> Skill:
-        skill = Skill(skill_name=skill_name, category_name=category_name)
+    def find_skill_th(self, db: Session, skill_name_th: str) -> Skill | None:
+        return db.scalar(select(Skill).where(Skill.skill_name_th == skill_name_th))
+
+    def create_skill(self, db: Session, skill_name: str, skill_name_th: str, category_name: str) -> Skill:
+        skill = Skill(skill_name=skill_name, skill_name_th=skill_name_th, category_name=category_name)
         db.add(skill)
         db.commit()
         db.refresh(skill)

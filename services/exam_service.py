@@ -27,12 +27,18 @@ class ExamService:
         return -(-total_score * pass_percent // 100)
 
     def to_session_response(
-            self, session: ExamSession, booking_count: int = 0, booked: bool = False, passed: bool = False
+            self,
+            session: ExamSession,
+            booking_count: int = 0,
+            booked: bool = False,
+            passed: bool = False,
+            skill_th: str | None = None,
         ) -> ExamSessionResponse:
         return ExamSessionResponse(
             uuid=session.uuid,
             exam_time=session.exam_time,
             skill=session.skill,
+            skill_th=skill_th,
             session_type=session.session_type,
             total_score=session.total_score,
             pass_percent=session.pass_percent,
@@ -101,8 +107,8 @@ class ExamService:
         rows = self.repository.list_sessions(db, session_type)
         sessions: list[ExamSessionResponse] = []
         
-        for session, booking_count in rows:
-            sessions.append(self.to_session_response(session, booking_count=booking_count))
+        for session, booking_count, skill_th in rows:
+            sessions.append(self.to_session_response(session, booking_count=booking_count, skill_th=skill_th))
         
         response.data = sessions
         return response
@@ -279,12 +285,13 @@ class ExamService:
         rows = self.repository.list_attended(db)
         items: list[ExamAssessmentResponse] = []
 
-        for booking, session, attempt in rows:
+        for booking, session, attempt, skill_th in rows:
             items.append(
                 ExamAssessmentResponse(
                     booking_uuid=booking.uuid,
                     username=booking.username,
                     skill=session.skill,
+                    skill_th=skill_th,
                     exam_time=session.exam_time,
                     total_score=session.total_score,
                     assessed=attempt is not None,
@@ -347,15 +354,18 @@ class ExamService:
         response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         grouped: dict[str, dict[datetime, list[str]]] = {}
-        for skill, day, slot, username in self.repository.find_special_interests(db):
+        skill_th_by_name: dict[str, str | None] = {}
+        for skill, skill_th, day, slot, username in self.repository.find_special_interests(db):
             when: datetime = datetime.combine(day, slot, tzinfo=EXAM_TIMEZONE)
             grouped.setdefault(skill, {}).setdefault(when, []).append(username)
+            skill_th_by_name[skill] = skill_th
 
         options: list[SpecialSkillOption] = []
         for skill, times in grouped.items():
             options.append(
                 SpecialSkillOption(
                     skill=skill,
+                    skill_th=skill_th_by_name.get(skill),
                     times=[
                         SpecialTimeOption(exam_time=when, coaches=sorted(set(names)))
                         for when, names in sorted(times.items())

@@ -162,8 +162,10 @@ class RequestRepository:
 
     def find_all_special(self, db: Session):
         return db.execute(
-            select(LearnerSpecialRequest, Learner)
+            select(LearnerSpecialRequest, Learner, Skill.skill_name_th, SkillCategory.category_name_th)
             .join(Learner, Learner.username == LearnerSpecialRequest.username)
+            .outerjoin(Skill, Skill.skill_name == LearnerSpecialRequest.skill_name)
+            .outerjoin(SkillCategory, SkillCategory.category_name == LearnerSpecialRequest.category)
             .order_by(
                 LearnerSpecialRequest.status != "waiting",
                 LearnerSpecialRequest.create_date.desc(),

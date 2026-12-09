@@ -377,16 +377,18 @@ class RequestService:
 
         by_request: dict[UUID, list[InterestedCoachResponse]] = defaultdict(list)
         if rows:
-            for interest, coach in self.repository.find_interests(db, [r.uuid for r, _ in rows]):
+            for interest, coach in self.repository.find_interests(db, [r.uuid for r, *_ in rows]):
                 by_request[interest.learner_request_uuid].append(self.to_interest(interest, coach))
 
         items: list[AdminSpecialRequestResponse] = []
-        for request, learner in rows:
+        for request, learner, skill_name_th, category_th in rows:
             items.append(
                 AdminSpecialRequestResponse(
                     uuid=request.uuid,
                     skill_name=request.skill_name,
+                    skill_name_th=skill_name_th,
                     category=request.category,
+                    category_th=category_th,
                     description=request.description,
                     status=request.status,
                     create_date=request.create_date,

@@ -130,6 +130,7 @@ class ExamAssessmentResponse(BaseModel):
     booking_uuid: UUID
     username: str
     skill: str
+    skill_th: Optional[str] = None
     exam_time: datetime
     total_score: int
     pass_score: int
@@ -151,6 +152,7 @@ class ExamSessionResponse(BaseModel):
     uuid: UUID
     exam_time: datetime
     skill: str
+    skill_th: Optional[str] = None
     session_type: str
     total_score: int
     pass_percent: int
@@ -175,4 +177,5 @@ class SpecialTimeOption(BaseModel):
 
 class SpecialSkillOption(BaseModel):
     skill: str
+    skill_th: Optional[str] = None
     times: list[SpecialTimeOption]
