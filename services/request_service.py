@@ -158,6 +158,7 @@ class RequestService:
             coaches_by_skill[skill].append((coach, detail))
 
         best = self.best_scores(db, skills, list({coach.username for _, coach, _ in rows}))
+        skill_th: dict[str, str | None] = self.repository.find_skill_th(db, skills) if skills else {}
 
         def build_coaches(skill: str) -> list[MatchCoachResponse]:
             coaches: list[MatchCoachResponse] = []
@@ -187,6 +188,7 @@ class RequestService:
             LearnerMatchResponse(
                 uuid=r.uuid,
                 skill=r.skill,
+                skill_th=skill_th.get(r.skill),
                 description=r.description,
                 create_date=r.create_date,
                 special=False,
@@ -198,6 +200,7 @@ class RequestService:
             LearnerMatchResponse(
                 uuid=s.uuid,
                 skill=s.skill_name,
+                skill_th=skill_th.get(s.skill_name),
                 description=s.description,
                 create_date=s.create_date,
                 special=True,

@@ -105,6 +105,7 @@ class PhoneResponse(BaseModel):
 class LearnerMatchResponse(BaseModel):
     uuid: UUID
     skill: str
+    skill_th: Optional[str] = None
     description: str
     create_date: datetime
     special: bool = False

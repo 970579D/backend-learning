@@ -52,6 +52,10 @@ class RequestRepository:
             is not None
         )
 
+    def find_skill_th(self, db: Session, skills: list[str]) -> dict[str, str | None]:
+        rows = db.execute(select(Skill.skill_name, Skill.skill_name_th).where(Skill.skill_name.in_(skills))).all()
+        return {name: name_th for name, name_th in rows}
+
     def learner_special_matches_coach(
         self, db: Session, learner_username: str, coach_username: str, statuses: tuple[str, ...]
     ) -> bool:
