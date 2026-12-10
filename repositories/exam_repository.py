@@ -59,7 +59,8 @@ class ExamRepository:
 
     def list_open_sessions(self, db: Session, username: str):
         return db.execute(
-            select(ExamSession, ExamBooking.uuid)
+            select(ExamSession, ExamBooking.uuid, Skill.skill_name_th)
+            .join(Skill, Skill.skill_name == ExamSession.skill)
             .outerjoin(
                 ExamBooking,
                 and_(ExamBooking.session_uuid == ExamSession.uuid, ExamBooking.username == username),
@@ -82,7 +83,14 @@ class ExamRepository:
         ).all()
 
     def list_bookings_by_user(self, db: Session, username: str):
-        return self._booking_rows(db, ExamBooking.username == username)
+        return db.execute(
+            select(ExamBooking, ExamSession, CheckIn, Skill.skill_name_th)
+            .join(ExamSession, ExamSession.uuid == ExamBooking.session_uuid)
+            .join(Skill, Skill.skill_name == ExamSession.skill)
+            .outerjoin(CheckIn, CheckIn.exam_booking_uuid == ExamBooking.uuid)
+            .where(ExamBooking.username == username)
+            .order_by(ExamSession.exam_time.desc(), ExamBooking.username)
+        ).all()
 
     def list_bookings_by_session(self, db: Session, session_uuid: UUID):
         return self._booking_rows(db, ExamBooking.session_uuid == session_uuid)

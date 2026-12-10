@@ -221,11 +221,12 @@ class RequestService:
             return response
 
         items: list[MatchRequestResponse] = []
-        for request, learner, requirement in self.repository.find_request(db, username):
+        for request, learner, requirement, skill_th in self.repository.find_request(db, username):
             items.append(
                 MatchRequestResponse(
                     uuid=request.uuid,
                     skill=request.skill,
+                    skill_th=skill_th,
                     description=request.description,
                     create_date=request.create_date,
                     learner=LearnerInfo(
@@ -432,7 +433,9 @@ class RequestService:
             response.message = "User does not exist"
             response.code = "user_not_found"
             return response
-        requests: list[LearnerSpecialRequest] = self.repository.find_finding_special(db)
+        rows = self.repository.find_finding_special(db)
+        requests: list[LearnerSpecialRequest] = [r for r, _, _ in rows]
+        th_names: dict[UUID, tuple[str | None, str | None]] = {r.uuid: (s, c) for r, s, c in rows}
         if not requests:
             response.data = []
             return response
@@ -471,7 +474,9 @@ class RequestService:
                 CoachSpecialResponse(
                     uuid=request.uuid,
                     skill_name=request.skill_name,
+                    skill_name_th=th_names[request.uuid][0],
                     category=request.category,
+                    category_th=th_names[request.uuid][1],
                     description=request.description,
                     create_date=request.create_date,
                     interest_count=count.get(request.uuid, 0),

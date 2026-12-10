@@ -149,7 +149,9 @@ class AssessmentResponse(BaseModel):
     id: int
     uuid: UUID
     assessment_skill: str
+    assessment_skill_th: Optional[str] = None
     assessment_skill_category: str
+    assessment_skill_category_th: Optional[str] = None
     status: str
     total_attempt: int
     attemps: list[AttemptData] = []

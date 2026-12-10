@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from models.exam_model import ExamBooking, ExamSession
 from models.user_model import User, CoachProfile
 from models.coach_detail_model import CoachDetail
-from models.skill_model import AssessmentAttempt, Assessment, Skill, Skill, coach_skill
+from models.skill_model import AssessmentAttempt, Assessment, Skill, SkillCategory, coach_skill
 from uuid import UUID
 class CoachRepository:
 
@@ -45,18 +45,20 @@ class CoachRepository:
 
     def find_skills(self, db: Session, username: str) -> list[dict]:
         rows = db.execute(
-            select(coach_skill.c.skill_name, coach_skill.c.status)
+            select(coach_skill.c.skill_name, coach_skill.c.status, Skill.skill_name_th)
+            .join(Skill, Skill.skill_name == coach_skill.c.skill_name)
             .where(coach_skill.c.username == username)
             .order_by(coach_skill.c.skill_name)
         ).all()
 
-        return [{"skill_name": r.skill_name, "status": r.status} for r in rows]
+        return [{"skill_name": r.skill_name, "skill_name_th": r.skill_name_th, "status": r.status} for r in rows]
 
 
     def find_assessment(self, db: Session, username: str):
         return db.execute(
-                select(Assessment, Skill.category_name)
+                select(Assessment, Skill.category_name, Skill.skill_name_th, SkillCategory.category_name_th)
                 .join(Skill, Skill.skill_name == Assessment.assessment_skill)
+                .join(SkillCategory, SkillCategory.category_name == Skill.category_name)
                 .where(Assessment.username == username)
                 .order_by(Assessment.assessment_skill)
                ).all()
@@ -76,4 +78,3 @@ class CoachRepository:
         db.flush()
         db.add(detail)
         db.commit()
- 

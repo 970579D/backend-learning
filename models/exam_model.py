@@ -118,6 +118,7 @@ class BookingResponse(BaseModel):
     username: str
     session_uuid: UUID
     skill: str
+    skill_th: Optional[str] = None
     exam_time: datetime
     session_status: str
     session_type: str = "normal"

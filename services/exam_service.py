@@ -49,12 +49,13 @@ class ExamService:
             passed=passed,
         )
 
-    def to_booking_response(self, booking, session, check_in) -> BookingResponse:
+    def to_booking_response(self, booking, session, check_in, skill_th: str | None = None) -> BookingResponse:
         return BookingResponse(
             uuid=booking.uuid,
             username=booking.username,
             session_uuid=booking.session_uuid,
             skill=session.skill,
+            skill_th=skill_th,
             exam_time=session.exam_time,
             session_type=session.session_type,
             session_status=session.status,
@@ -149,12 +150,13 @@ class ExamService:
         passed_skills: set[str] = self.repository.list_passed_skills(db, username)
         sessions: list[ExamSessionResponse] = []
 
-        for session, booking_uuid in rows:
+        for session, booking_uuid, skill_th in rows:
             sessions.append(
                 self.to_session_response(
                     session,
                     booked=booking_uuid is not None,
                     passed=session.skill in passed_skills,
+                    skill_th=skill_th,
                 )
             )
 
@@ -167,8 +169,8 @@ class ExamService:
         rows = self.repository.list_bookings_by_user(db, username)
         bookings: list[BookingResponse] = []
 
-        for booking, session, check_in in rows:
-            bookings.append(self.to_booking_response(booking, session, check_in))
+        for booking, session, check_in, skill_th in rows:
+            bookings.append(self.to_booking_response(booking, session, check_in, skill_th))
 
         response.data = bookings
         return response

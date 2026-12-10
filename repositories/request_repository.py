@@ -91,8 +91,9 @@ class RequestRepository:
 
     def find_request(self, db: Session, username: str):
         return db.execute(
-            select(LearnerRequest, Learner, LearnerRequirement)
+            select(LearnerRequest, Learner, LearnerRequirement, Skill.skill_name_th)
             .join(Learner, Learner.username == LearnerRequest.username)
+            .join(Skill, Skill.skill_name == LearnerRequest.skill)
             .outerjoin(LearnerRequirement, LearnerRequirement.username == LearnerRequest.username)
             .where(
                 LearnerRequest.skill.in_(
@@ -185,10 +186,12 @@ class RequestRepository:
         db.refresh(request)
         return request
 
-    def find_finding_special(self, db: Session) -> list[LearnerSpecialRequest]:
+    def find_finding_special(self, db: Session):
         return list(
-            db.scalars(
-                select(LearnerSpecialRequest)
+            db.execute(
+                select(LearnerSpecialRequest, Skill.skill_name_th, SkillCategory.category_name_th)
+                .outerjoin(Skill, Skill.skill_name == LearnerSpecialRequest.skill_name)
+                .outerjoin(SkillCategory, SkillCategory.category_name == LearnerSpecialRequest.category)
                 .where(LearnerSpecialRequest.status == "finding_coach")
                 .order_by(LearnerSpecialRequest.create_date.desc())
             ).all()

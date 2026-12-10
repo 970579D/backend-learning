@@ -236,7 +236,7 @@ class CoachService:
             response.data = []
             return response
 
-        skill_by_uuid: dict[UUID, str] = {a.uuid: a.assessment_skill for a, _ in assessments}
+        skill_by_uuid: dict[UUID, str] = {a.uuid: a.assessment_skill for a, *_ in assessments}
         attempts = self.repository.find_assessment_attempts(db, list(skill_by_uuid))
 
         attempt_data: dict[UUID, list[AttemptData]] = defaultdict(list)
@@ -257,13 +257,15 @@ class CoachService:
                 )
             )
 
-        for a, category in assessments:
+        for a, category, skill_th, category_th in assessments:
             assessment_data.append(
                 AssessmentResponse(
                     id=a.id,
                     uuid=a.uuid,
                     assessment_skill=a.assessment_skill,
+                    assessment_skill_th=skill_th,
                     assessment_skill_category=category,
+                    assessment_skill_category_th=category_th,
                     status=a.status,
                     total_attempt=a.total_attempt,
                     attemps=attempt_data.get(a.uuid, []),

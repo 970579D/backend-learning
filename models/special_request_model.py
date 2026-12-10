@@ -127,7 +127,9 @@ class SpecialExamResponse(BaseModel):
 class CoachSpecialResponse(BaseModel):
     uuid: UUID
     skill_name: str
+    skill_name_th: Optional[str] = None
     category: str
+    category_th: Optional[str] = None
     description: str
     create_date: datetime
     interest_count: int
