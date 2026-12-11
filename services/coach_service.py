@@ -257,7 +257,7 @@ class CoachService:
                 )
             )
 
-        for a, category, skill_th, category_th in assessments:
+        for a, category, skill_th, category_th, special in assessments:
             assessment_data.append(
                 AssessmentResponse(
                     id=a.id,
@@ -266,6 +266,7 @@ class CoachService:
                     assessment_skill_th=skill_th,
                     assessment_skill_category=category,
                     assessment_skill_category_th=category_th,
+                    special=special,
                     status=a.status,
                     total_attempt=a.total_attempt,
                     attemps=attempt_data.get(a.uuid, []),

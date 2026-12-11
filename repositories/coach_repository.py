@@ -1,6 +1,6 @@
 from unittest import result
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
 
 from models.exam_model import ExamBooking, ExamSession
@@ -56,7 +56,20 @@ class CoachRepository:
 
     def find_assessment(self, db: Session, username: str):
         return db.execute(
-                select(Assessment, Skill.category_name, Skill.skill_name_th, SkillCategory.category_name_th)
+                select(
+                    Assessment,
+                    Skill.category_name,
+                    Skill.skill_name_th,
+                    SkillCategory.category_name_th,
+                    exists()
+                    .where(
+                        ExamBooking.username == Assessment.username,
+                        ExamSession.uuid == ExamBooking.session_uuid,
+                        ExamSession.skill == Assessment.assessment_skill,
+                        ExamSession.session_type == "special",
+                    )
+                    .label("special"),
+                )
                 .join(Skill, Skill.skill_name == Assessment.assessment_skill)
                 .join(SkillCategory, SkillCategory.category_name == Skill.category_name)
                 .where(Assessment.username == username)

@@ -301,6 +301,7 @@ class ExamService:
                     score=attempt.score if attempt else None,
                     pass_score=self.pass_mark(session.total_score, session.pass_percent),
                     result=attempt.status if attempt else None,
+                    special=session.session_type == "special",
                 )
             )
 

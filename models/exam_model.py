@@ -139,6 +139,7 @@ class ExamAssessmentResponse(BaseModel):
     round_attempt: Optional[int] = None
     score: Optional[int] = None
     result: Optional[str] = None
+    special: bool = False
 
 
 class ExamResultResponse(BaseModel):
