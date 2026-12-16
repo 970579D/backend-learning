@@ -110,3 +110,9 @@ class LearnerMatchResponse(BaseModel):
     create_date: datetime
     special: bool = False
     coaches: list[MatchCoachResponse] = []
+
+
+class RequestStatResponse(BaseModel):
+    skill: str
+    skill_th: Optional[str] = None
+    total: int

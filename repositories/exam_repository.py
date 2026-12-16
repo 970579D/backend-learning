@@ -11,6 +11,22 @@ from models.special_request_model import CoachInterest, LearnerSpecialRequest
 
 class ExamRepository:
 
+    def count_attempts_by_skill(self, db: Session, limit: int):
+        total = func.count(AssessmentAttempt.id)
+        return db.execute(
+            select(
+                Assessment.assessment_skill,
+                Skill.skill_name_th,
+                total.label("total"),
+                func.count(AssessmentAttempt.id).filter(AssessmentAttempt.status == "pass").label("passed"),
+            )
+            .join(Assessment, Assessment.uuid == AssessmentAttempt.assessment_uuid)
+            .join(Skill, Skill.skill_name == Assessment.assessment_skill)
+            .group_by(Assessment.assessment_skill, Skill.skill_name_th)
+            .order_by(total.desc(), Assessment.assessment_skill)
+            .limit(limit)
+        ).all()
+
     def skill_exists(self, db: Session, skill: str) -> bool:
         return db.scalar(select(Skill.id).where(Skill.skill_name == skill)) is not None
 
@@ -182,9 +198,16 @@ class ExamRepository:
 
     def list_sessions(self, db: Session, session_type: str = "normal"):
         return db.execute(
-            select(ExamSession, func.count(ExamBooking.id), Skill.skill_name_th)
+            select(
+                ExamSession,
+                func.count(ExamBooking.id),
+                Skill.skill_name_th,
+                func.count(CheckIn.id).filter(CheckIn.verify.is_(True)),
+                func.count(ExamBooking.attempt_id),
+            )
             .join(Skill, Skill.skill_name == ExamSession.skill)
             .outerjoin(ExamBooking, ExamBooking.session_uuid == ExamSession.uuid)
+            .outerjoin(CheckIn, CheckIn.exam_booking_uuid == ExamBooking.uuid)
             .where(ExamSession.session_type == session_type)
             .group_by(ExamSession.id, Skill.skill_name_th)
             .order_by(ExamSession.exam_time.desc())

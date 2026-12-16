@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from models.request_model import (
     LearnerInfo, LearnerMatchResponse, LearnerRequest, LearnerRequestCreate, LearnerRequestResponse,
-    MatchCoachResponse, MatchRequestResponse, PhoneResponse, RequirementResponse,
+    MatchCoachResponse, MatchRequestResponse, PhoneResponse, RequestStatResponse, RequirementResponse,
 )
 from models.requirement_model import LearnerRequirement
 from models.response_model import Response_Model
@@ -28,11 +28,21 @@ INTEREST_FIRST_MINUTE = 8 * 60
 INTEREST_LAST_MINUTE = 21 * 60
 PASS_PERCENT_ROUNDING = 100
 MATCH_SPECIAL_STATUSES = ("finding_coach", "approved")
+STAT_LIMIT = 10
 
 class RequestService:
 
     def __init__(self):
         self.repository = RequestRepository()
+
+    def request_stats(self, db: Session) -> Response_Model[list[RequestStatResponse]]:
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
+
+        rows = self.repository.count_requests_by_skill(db, STAT_LIMIT)
+        response.data = [
+            RequestStatResponse(skill=r.skill, skill_th=r.skill_name_th, total=r.total) for r in rows
+        ]
+        return response
 
     def to_learner_request(self, request: LearnerRequest) -> LearnerRequestResponse:
         return LearnerRequestResponse(

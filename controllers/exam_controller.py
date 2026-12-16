@@ -19,6 +19,10 @@ exam_service = ExamService()
 def create_session(req: ExamSessionRequest, db: Session = Depends(get_db)):
     return exam_service.create_session(db, req)
 
+@router.get("/stats")
+def exam_stats(db: Session = Depends(get_db)):
+    return exam_service.exam_stats(db)
+
 @router.get("/session")
 def list_sessions(session_type: str = "normal", db: Session = Depends(get_db)):
     return exam_service.list_sessions(db, session_type)

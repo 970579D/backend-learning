@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from models.exam_model import (
     BookingRequest, BookingResponse, CheckInRequest, ExamAssessmentResponse, ExamResultRequest,
     ExamResultResponse, ExamSession, ExamSessionRequest, ExamSessionResponse,
-    ExamSessionStatusRequest, SpecialSessionRequest, SpecialSkillOption, SpecialTimeOption, VerifyRequest,
+    ExamSessionStatusRequest, SpecialSessionRequest, SpecialSkillOption, SpecialTimeOption, VerifyRequest, ExamStatResponse,
 )
 from models.response_model import Response_Model
 from repositories.exam_repository import ExamRepository
@@ -17,6 +17,7 @@ CHECKIN_OPENS_BEFORE = timedelta(minutes=30)
 EXAM_TIMEZONE = timezone(timedelta(hours=7))
 EXAM_FIRST_MINUTE = 8 * 60
 EXAM_LAST_MINUTE = 21 * 60
+STAT_LIMIT = 10
 
 class ExamService:
 
@@ -33,6 +34,8 @@ class ExamService:
             booked: bool = False,
             passed: bool = False,
             skill_th: str | None = None,
+            attended_count: int = 0,
+            assessed_count: int = 0,
         ) -> ExamSessionResponse:
         return ExamSessionResponse(
             uuid=session.uuid,
@@ -45,6 +48,8 @@ class ExamService:
             pass_score=self.pass_mark(session.total_score, session.pass_percent),
             status=session.status,
             booking_count=booking_count,
+            attended_count=attended_count,
+            assessed_count=assessed_count,
             booked=booked,
             passed=passed,
         )
@@ -108,8 +113,16 @@ class ExamService:
         rows = self.repository.list_sessions(db, session_type)
         sessions: list[ExamSessionResponse] = []
         
-        for session, booking_count, skill_th in rows:
-            sessions.append(self.to_session_response(session, booking_count=booking_count, skill_th=skill_th))
+        for session, booking_count, skill_th, attended_count, assessed_count in rows:
+            sessions.append(
+                self.to_session_response(
+                    session,
+                    booking_count=booking_count,
+                    skill_th=skill_th,
+                    attended_count=attended_count,
+                    assessed_count=assessed_count,
+                )
+            )
         
         response.data = sessions
         return response
@@ -279,6 +292,23 @@ class ExamService:
         check_in = self.repository.set_verify(db, check_in, req.verify)
 
         response.data = self.to_booking_response(booking, session, check_in)
+        return response
+
+    def exam_stats(self, db: Session) -> Response_Model[list[ExamStatResponse]]:
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
+
+        rows = self.repository.count_attempts_by_skill(db, STAT_LIMIT)
+        response.data = [
+            ExamStatResponse(
+                skill=r.assessment_skill,
+                skill_th=r.skill_name_th,
+                total=r.total,
+                passed=r.passed,
+                failed=r.total - r.passed,
+                pass_percent=round(r.passed * 100 / r.total, 1),
+            )
+            for r in rows
+        ]
         return response
 
     def list_assessments(self, db: Session) -> Response_Model[list[ExamAssessmentResponse]]:

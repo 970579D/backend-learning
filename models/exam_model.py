@@ -161,6 +161,8 @@ class ExamSessionResponse(BaseModel):
     pass_score: int
     status: str
     booking_count: int = 0
+    attended_count: int = 0
+    assessed_count: int = 0
     booked: bool = False
     passed: bool = False
 
@@ -181,3 +183,12 @@ class SpecialSkillOption(BaseModel):
     skill: str
     skill_th: Optional[str] = None
     times: list[SpecialTimeOption]
+
+
+class ExamStatResponse(BaseModel):
+    skill: str
+    skill_th: Optional[str] = None
+    total: int
+    passed: int
+    failed: int
+    pass_percent: float

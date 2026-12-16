@@ -13,6 +13,16 @@ from models.user_model import CoachProfile, Learner
 
 class RequestRepository:
 
+    def count_requests_by_skill(self, db: Session, limit: int):
+        total = func.count(LearnerRequest.id)
+        return db.execute(
+            select(LearnerRequest.skill, Skill.skill_name_th, total.label("total"))
+            .join(Skill, Skill.skill_name == LearnerRequest.skill)
+            .group_by(LearnerRequest.skill, Skill.skill_name_th)
+            .order_by(total.desc(), LearnerRequest.skill)
+            .limit(limit)
+        ).all()
+
     def find_learner(self, db: Session, username: str) -> Learner | None:
         return db.scalar(select(Learner).where(Learner.username == username))
 

@@ -45,13 +45,25 @@ class CoachRepository:
 
     def find_skills(self, db: Session, username: str) -> list[dict]:
         rows = db.execute(
-            select(coach_skill.c.skill_name, coach_skill.c.status, Skill.skill_name_th)
+            select(
+                coach_skill.c.skill_name,
+                coach_skill.c.status,
+                Skill.skill_name_th,
+                exists()
+                .where(
+                    ExamBooking.username == coach_skill.c.username,
+                    ExamSession.uuid == ExamBooking.session_uuid,
+                    ExamSession.skill == coach_skill.c.skill_name,
+                    ExamSession.session_type == "special",
+                )
+                .label("special"),
+            )
             .join(Skill, Skill.skill_name == coach_skill.c.skill_name)
             .where(coach_skill.c.username == username)
             .order_by(coach_skill.c.skill_name)
         ).all()
 
-        return [{"skill_name": r.skill_name, "skill_name_th": r.skill_name_th, "status": r.status} for r in rows]
+        return [{"skill_name": r.skill_name, "skill_name_th": r.skill_name_th, "status": r.status, "special": r.special} for r in rows]
 
 
     def find_assessment(self, db: Session, username: str):

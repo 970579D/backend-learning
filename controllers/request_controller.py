@@ -16,6 +16,10 @@ request_service = RequestService()
 def create_request(req: LearnerRequestCreate, db: Session = Depends(get_db)):
     return request_service.create_request(db, req)
 
+@router.get("/stats")
+def request_stats(db: Session = Depends(get_db)):
+    return request_service.request_stats(db)
+
 @router.get("/learner/{username}")
 def find_learner_requests(username: str, db: Session = Depends(get_db)):
     return request_service.find_learner_requests(db, username)
