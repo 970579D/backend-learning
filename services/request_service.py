@@ -164,15 +164,15 @@ class RequestService:
         rows = self.repository.find_matching_coaches(db, skills) if skills else []
 
         coaches_by_skill: dict[str, list] = defaultdict(list)
-        for skill, coach, detail in rows:
-            coaches_by_skill[skill].append((coach, detail))
+        for skill, coach, detail, cost in rows:
+            coaches_by_skill[skill].append((coach, detail, cost))
 
-        best = self.best_scores(db, skills, list({coach.username for _, coach, _ in rows}))
+        best = self.best_scores(db, skills, list({coach.username for _, coach, _, _ in rows}))
         skill_th: dict[str, str | None] = self.repository.find_skill_th(db, skills) if skills else {}
 
         def build_coaches(skill: str) -> list[MatchCoachResponse]:
             coaches: list[MatchCoachResponse] = []
-            for coach, detail in coaches_by_skill.get(skill, []):
+            for coach, detail, cost in coaches_by_skill.get(skill, []):
                 score, total_score, total_attempt = best.get((coach.username, skill), (0, 100, 0))
                 coaches.append(
                     MatchCoachResponse(
@@ -182,7 +182,7 @@ class RequestService:
                         image_path=coach.image_path,
                         about_coach=detail.about_coach if detail else None,
                         course_description=detail.course_description if detail else None,
-                        cost=detail.cost if detail else None,
+                        cost=cost,
                         place_to_coach=detail.place_to_coach if detail else None,
                         coaching_mode=detail.coaching_mode if detail else None,
                         best_score=score,

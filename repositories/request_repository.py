@@ -122,9 +122,14 @@ class RequestRepository:
 
     def find_matching_coaches(self, db: Session, skills: list[str]):
         return db.execute(
-            select(coach_skill.c.skill_name, CoachProfile, CoachDetail)
+            select(coach_skill.c.skill_name, CoachProfile, CoachDetail, Assessment.cost)
             .join(CoachProfile, CoachProfile.username == coach_skill.c.username)
             .outerjoin(CoachDetail, CoachDetail.username == CoachProfile.username)
+            .outerjoin(
+                Assessment,
+                (Assessment.username == coach_skill.c.username)
+                & (Assessment.assessment_skill == coach_skill.c.skill_name),
+            )
             .where(coach_skill.c.skill_name.in_(skills), coach_skill.c.status == "active")
         ).all()
 

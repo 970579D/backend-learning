@@ -85,6 +85,7 @@ class Assessment(Base):
     __table_args__ = (
         UniqueConstraint("username", "assessment_skill", name="uq_assessment"),
         CheckConstraint("status IN ('pending', 'pass', 'fail')", name="ck_assessment_status"),
+        CheckConstraint("cost >= 0", name="ck_assessment_cost"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -101,6 +102,7 @@ class Assessment(Base):
     )
     total_attempt: Mapped[int] = mapped_column(BigInteger, server_default="0")
     status: Mapped[str] = mapped_column(String(20), server_default="pending")
+    cost: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     create_date: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -155,7 +157,13 @@ class AssessmentResponse(BaseModel):
     special: bool = False
     status: str
     total_attempt: int
+    cost: Optional[int] = None
     attemps: list[AttemptData] = []
+
+
+class CostRequest(BaseModel):
+    skill: str
+    cost: int
 
 
 class CategoryRequest(BaseModel):

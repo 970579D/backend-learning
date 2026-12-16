@@ -89,6 +89,16 @@ class CoachRepository:
                ).all()
 
 
+    def find_assessment_by_skill(self, db: Session, username: str, skill: str) -> Assessment | None:
+        return db.scalar(
+            select(Assessment).where(Assessment.username == username, Assessment.assessment_skill == skill)
+        )
+
+    def update_cost(self, db: Session, assessment: Assessment, cost: int) -> None:
+        assessment.cost = cost
+        db.commit()
+        db.refresh(assessment)
+
     def find_assessment_attempts(self, db: Session, assessment_uuids: list[UUID]):
         return db.execute(
             select(AssessmentAttempt, ExamSession.total_score)

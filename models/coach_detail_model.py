@@ -12,7 +12,6 @@ from models.user_model import UserRequest
 class CoachDetail(Base):
     __tablename__ = "coach_detail"
     __table_args__ = (
-        CheckConstraint("cost >= 0", name="ck_coach_detail_cost"),
         CheckConstraint(
             "place_to_coach IN ('wherever', 'public', 'learner_home', 'class')",
             name="ck_coach_detail_place",
@@ -31,7 +30,6 @@ class CoachDetail(Base):
     )
     about_coach: Mapped[str] = mapped_column(Text)
     course_description: Mapped[str] = mapped_column(Text)
-    cost: Mapped[int] = mapped_column(BigInteger)
     place_to_coach: Mapped[str] = mapped_column(String(20))
     coaching_mode: Mapped[str] = mapped_column(String(20))
     create_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -43,7 +41,6 @@ class CoachDetail(Base):
 class CoachDetailData(BaseModel):
     about_coach: str
     course_description: str
-    cost: int
     place_to_coach: Literal["wherever", "public", "learner_home", "class"]
     coaching_mode: Literal["online", "personal"]
 

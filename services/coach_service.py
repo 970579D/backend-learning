@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from models.coach_detail_model import CoachDetail, CoachRegisterRequest
 from models.response_model import Response_Model
-from models.skill_model import AssessmentResponse, AttemptData
+from models.skill_model import AssessmentResponse, AttemptData, CostRequest
 from models.user_model import CoachProfile, NameRequest, User, UserResponse
 from repositories.coach_repository import CoachRepository
 from utils.image_storage import delete_avatar, save_avatar, ImageError
@@ -93,12 +93,6 @@ class CoachService:
             response.code = f"course_too_long_max_{MAX_COURSE}"
             return response
 
-        if req.detail.cost < 0 or req.detail.cost > MAX_COST:
-            response.status = "error"
-            response.message = f"Cost must be between 0 and {MAX_COST}"
-            response.code = f"cost_out_of_range_max_{MAX_COST}"
-            return response
-
         coach: CoachProfile = CoachProfile(
             username=req.username,
             password=req.password,
@@ -110,7 +104,6 @@ class CoachService:
             username=req.username,
             about_coach=about_coach,
             course_description=course_description,
-            cost=req.detail.cost,
             place_to_coach=req.detail.place_to_coach,
             coaching_mode=req.detail.coaching_mode,
         )
@@ -186,6 +179,39 @@ class CoachService:
         delete_avatar(previous)
 
         response.data = {"username": username, "image_path": None}
+        return response
+
+    def update_cost(self, db: Session, username: str, req: CostRequest) -> Response_Model[dict]:
+        response: Response_Model = Response_Model(status="success", message="Cost updated successfully", code="cost_updated")
+
+        coach: User = self.repository.find_user(db, {"username": username}, isPassword=False)
+        if coach is None:
+            response.status = "error"
+            response.message = "User does not exist"
+            response.code = "user_not_found"
+            return response
+
+        assessment = self.repository.find_assessment_by_skill(db, username, req.skill.strip())
+        if assessment is None:
+            response.status = "error"
+            response.message = "Assessment does not exist"
+            response.code = "assessment_not_found"
+            return response
+
+        if assessment.status != "pass":
+            response.status = "error"
+            response.message = "You can set the cost only for a skill you passed"
+            response.code = "assessment_not_passed"
+            return response
+
+        if req.cost < 0 or req.cost > MAX_COST:
+            response.status = "error"
+            response.message = f"Cost must be between 0 and {MAX_COST}"
+            response.code = f"cost_out_of_range_max_{MAX_COST}"
+            return response
+
+        self.repository.update_cost(db, assessment, req.cost)
+        response.data = {"skill": assessment.assessment_skill, "cost": assessment.cost}
         return response
 
     def update_name(self, db: Session, username: str, req: NameRequest) -> Response_Model[dict]:
@@ -269,6 +295,7 @@ class CoachService:
                     special=special,
                     status=a.status,
                     total_attempt=a.total_attempt,
+                    cost=a.cost,
                     attemps=attempt_data.get(a.uuid, []),
                 )
             )
