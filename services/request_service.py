@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from models.request_model import (
     LearnerInfo, LearnerMatchResponse, LearnerRequest, LearnerRequestCreate, LearnerRequestResponse,
     MatchCoachResponse, MatchRequestResponse, PhoneResponse, RequestStatResponse, RequirementResponse,
+    LearnerReviewRequest, LearnerReviewResponse, LearnerViewCoach, ReviewRequest, ReviewResponse,
 )
 from models.requirement_model import LearnerRequirement
 from models.response_model import Response_Model
@@ -29,6 +30,9 @@ INTEREST_LAST_MINUTE = 21 * 60
 PASS_PERCENT_ROUNDING = 100
 MATCH_SPECIAL_STATUSES = ("finding_coach", "approved")
 STAT_LIMIT = 10
+REVIEW_MIN_SCORE = 1
+REVIEW_MAX_SCORE = 5
+MAX_REVIEW = 1000
 
 class RequestService:
 
@@ -169,6 +173,9 @@ class RequestService:
 
         best = self.best_scores(db, skills, list({coach.username for _, coach, _, _ in rows}))
         skill_th: dict[str, str | None] = self.repository.find_skill_th(db, skills) if skills else {}
+        views = self.repository.find_views(db, username)
+        viewed: set[str] = {v.coach_username for v in views}
+        reviews: dict[tuple[str, str], LearnerViewCoach] = {(v.coach_username, v.skill): v for v in views}
 
         def build_coaches(skill: str) -> list[MatchCoachResponse]:
             coaches: list[MatchCoachResponse] = []
@@ -189,6 +196,10 @@ class RequestService:
                         best_total_score=total_score,
                         best_percent=round(score * PASS_PERCENT_ROUNDING / total_score) if total_score else 0,
                         total_attempt=total_attempt,
+                        phone=coach.phone if coach.username in viewed else None,
+                        viewed=coach.username in viewed,
+                        review_score=reviews[(coach.username, skill)].coach_score if (coach.username, skill) in reviews else None,
+                        review_description=reviews[(coach.username, skill)].description if (coach.username, skill) in reviews else None,
                     )
                 )
             coaches.sort(key=lambda c: (-c.best_percent, c.firstname))
@@ -233,8 +244,10 @@ class RequestService:
             response.code = "user_not_found"
             return response
 
+        views = self.repository.find_learner_views(db, username)
         items: list[MatchRequestResponse] = []
         for request, learner, requirement, skill_th in self.repository.find_request(db, username):
+            view = views.get(learner.username)
             items.append(
                 MatchRequestResponse(
                     uuid=request.uuid,
@@ -249,6 +262,10 @@ class RequestService:
                         image_path=learner.image_path,
                     ),
                     requirement=self.to_requirement(requirement),
+                    phone=learner.phone if view else None,
+                    viewed=view is not None,
+                    review_score=view.learner_score if view else None,
+                    review_description=view.description if view else None,
                 )
             )
 
@@ -285,10 +302,44 @@ class RequestService:
             response.code = "learner_not_found"
             return response
 
+        self.repository.save_learner_view(db, coach_username, learner.username)
         response.data = PhoneResponse(username=learner.username, phone=learner.phone)
         return response
 
-    def find_coach_phone(self, db: Session, learner_username: str, coach_username: str) -> Response_Model[PhoneResponse]:
+    def save_learner_review(
+        self, db: Session, coach_username: str, learner_username: str, req: LearnerReviewRequest
+    ) -> Response_Model[LearnerReviewResponse]:
+        response: Response_Model = Response_Model(status="success", message="Review saved successfully", code="review_saved")
+
+        view = self.repository.find_learner_view(db, coach_username, learner_username)
+        if view is None:
+            response.status = "error"
+            response.message = "View the learner phone number before writing a review"
+            response.code = "review_learner_not_allowed"
+            return response
+
+        if req.score < REVIEW_MIN_SCORE or req.score > REVIEW_MAX_SCORE:
+            response.status = "error"
+            response.message = f"Score must be between {REVIEW_MIN_SCORE} and {REVIEW_MAX_SCORE}"
+            response.code = f"review_score_invalid_min_{REVIEW_MIN_SCORE}_max_{REVIEW_MAX_SCORE}"
+            return response
+
+        description = req.description.strip()
+        if len(description) > MAX_REVIEW:
+            response.status = "error"
+            response.message = f"Review must be {MAX_REVIEW} characters or fewer"
+            response.code = f"review_too_long_max_{MAX_REVIEW}"
+            return response
+
+        self.repository.save_learner_review(db, view, req.score, description or None)
+        response.data = LearnerReviewResponse(
+            learner_username=view.learner_username, learner_score=view.learner_score, description=view.description
+        )
+        return response
+
+    def find_coach_phone(
+        self, db: Session, learner_username: str, coach_username: str, skill: str = ""
+    ) -> Response_Model[PhoneResponse]:
         response: Response_Model = Response_Model(status="success", message="OK", code="ok")
 
         learner = self.repository.find_learner(db, learner_username)
@@ -316,7 +367,59 @@ class RequestService:
             response.code = "coach_not_matched"
             return response
 
+        if skill.strip():
+            self.repository.save_view(db, learner_username, coach_username, skill.strip())
         response.data = PhoneResponse(username=coach.username, phone=coach.phone)
+        return response
+
+    def save_review(
+        self, db: Session, learner_username: str, coach_username: str, req: ReviewRequest
+    ) -> Response_Model[ReviewResponse]:
+        response: Response_Model = Response_Model(status="success", message="Review saved successfully", code="review_saved")
+
+        skill = req.skill.strip()
+        if not self.repository.has_viewed_coach(db, learner_username, coach_username):
+            response.status = "error"
+            response.message = "View the coach phone number before writing a review"
+            response.code = "review_not_allowed"
+            return response
+
+        if self.repository.find_skill(db, skill) is None:
+            response.status = "error"
+            response.message = "Skill does not exist"
+            response.code = "skill_not_found"
+            return response
+
+        learner_skills = {r.skill for r in self.repository.find_learner_requests(db, learner_username)} | {
+            s.skill_name
+            for s in self.repository.find_special_by_learner(db, learner_username)
+            if s.status in MATCH_SPECIAL_STATUSES
+        }
+        if skill not in learner_skills or not self.repository.coach_has_skill(db, coach_username, skill):
+            response.status = "error"
+            response.message = "This coach does not match your request for this skill"
+            response.code = "coach_not_matched"
+            return response
+
+        if req.score < REVIEW_MIN_SCORE or req.score > REVIEW_MAX_SCORE:
+            response.status = "error"
+            response.message = f"Score must be between {REVIEW_MIN_SCORE} and {REVIEW_MAX_SCORE}"
+            response.code = f"review_score_invalid_min_{REVIEW_MIN_SCORE}_max_{REVIEW_MAX_SCORE}"
+            return response
+
+        description = req.description.strip()
+        if len(description) > MAX_REVIEW:
+            response.status = "error"
+            response.message = f"Review must be {MAX_REVIEW} characters or fewer"
+            response.code = f"review_too_long_max_{MAX_REVIEW}"
+            return response
+
+        self.repository.save_view(db, learner_username, coach_username, skill)
+        view = self.repository.find_view(db, learner_username, coach_username, skill)
+        self.repository.save_review(db, view, req.score, description or None)
+        response.data = ReviewResponse(
+            coach_username=view.coach_username, skill=view.skill, coach_score=view.coach_score, description=view.description
+        )
         return response
 
     def create_special_request(self, db: Session, req: SpecialRequestCreate) -> Response_Model[SpecialRequestResponse]:

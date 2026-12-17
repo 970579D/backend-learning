@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.request_model import LearnerRequestCreate
+from models.request_model import LearnerRequestCreate, LearnerReviewRequest, ReviewRequest
 from models.special_request_model import CoachInterestCreate, SpecialRequestCreate
 from services.request_service import RequestService
 router = APIRouter(prefix="/request", tags=["Request"])
@@ -29,12 +29,20 @@ def find_learner_match(username: str, db: Session = Depends(get_db)):
     return request_service.find_learner_match(db, username)
 
 @router.get("/learner/{username}/phone/{coach_username}")
-def find_coach_phone(username: str, coach_username: str, db: Session = Depends(get_db)):
-    return request_service.find_coach_phone(db, username, coach_username)
+def find_coach_phone(username: str, coach_username: str, skill: str = "", db: Session = Depends(get_db)):
+    return request_service.find_coach_phone(db, username, coach_username, skill)
 
 @router.get("/coach/{username}")
 def find_request(username: str, db: Session = Depends(get_db)):
     return request_service.find_request(db, username)
+
+@router.put("/learner/{username}/review/{coach_username}")
+def save_review(username: str, coach_username: str, req: ReviewRequest, db: Session = Depends(get_db)):
+    return request_service.save_review(db, username, coach_username, req)
+
+@router.put("/coach/{username}/review/{learner_username}")
+def save_learner_review(username: str, learner_username: str, req: LearnerReviewRequest, db: Session = Depends(get_db)):
+    return request_service.save_learner_review(db, username, learner_username, req)
 
 @router.get("/coach/{username}/phone/{request_uuid}")
 def find_learner_phone(username: str, request_uuid: UUID, db: Session = Depends(get_db)):

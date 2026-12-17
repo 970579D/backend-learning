@@ -1,17 +1,90 @@
 from uuid import UUID
 
 from sqlalchemy import select, func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from models.coach_detail_model import CoachDetail
 from models.exam_model import ExamBooking, ExamSession, CheckIn
-from models.request_model import LearnerRequest
+from models.request_model import CoachViewLearner, LearnerRequest, LearnerViewCoach
 from models.requirement_model import LearnerRequirement
 from models.skill_model import Assessment, AssessmentAttempt, Skill, SkillCategory, coach_skill
 from models.special_request_model import LearnerSpecialRequest, CoachInterest
 from models.user_model import CoachProfile, Learner
 
 class RequestRepository:
+
+    def save_view(self, db: Session, learner_username: str, coach_username: str, skill: str) -> None:
+        db.execute(
+            pg_insert(LearnerViewCoach)
+            .values(learner_username=learner_username, coach_username=coach_username, skill=skill)
+            .on_conflict_do_nothing(index_elements=["learner_username", "coach_username", "skill"])
+        )
+        db.commit()
+
+    def find_view(self, db: Session, learner_username: str, coach_username: str, skill: str) -> LearnerViewCoach | None:
+        return db.scalar(
+            select(LearnerViewCoach).where(
+                LearnerViewCoach.learner_username == learner_username,
+                LearnerViewCoach.coach_username == coach_username,
+                LearnerViewCoach.skill == skill,
+            )
+        )
+
+    def save_learner_view(self, db: Session, coach_username: str, learner_username: str) -> None:
+        db.execute(
+            pg_insert(CoachViewLearner)
+            .values(coach_username=coach_username, learner_username=learner_username)
+            .on_conflict_do_nothing(index_elements=["coach_username", "learner_username"])
+        )
+        db.commit()
+
+    def find_learner_view(self, db: Session, coach_username: str, learner_username: str) -> CoachViewLearner | None:
+        return db.scalar(
+            select(CoachViewLearner).where(
+                CoachViewLearner.coach_username == coach_username,
+                CoachViewLearner.learner_username == learner_username,
+            )
+        )
+
+    def find_learner_views(self, db: Session, coach_username: str) -> dict[str, CoachViewLearner]:
+        rows = db.scalars(select(CoachViewLearner).where(CoachViewLearner.coach_username == coach_username)).all()
+        return {v.learner_username: v for v in rows}
+
+    def save_learner_review(self, db: Session, view: CoachViewLearner, score: int, description: str | None) -> None:
+        view.learner_score = score
+        view.description = description
+        db.commit()
+        db.refresh(view)
+
+    def find_skill(self, db: Session, skill: str) -> Skill | None:
+        return db.scalar(select(Skill).where(Skill.skill_name == skill))
+
+    def coach_has_skill(self, db: Session, coach_username: str, skill: str) -> bool:
+        return db.scalar(
+            select(func.count()).select_from(coach_skill).where(
+                coach_skill.c.username == coach_username,
+                coach_skill.c.skill_name == skill,
+                coach_skill.c.status == "active",
+            )
+        ) > 0
+
+    def has_viewed_coach(self, db: Session, learner_username: str, coach_username: str) -> bool:
+        return db.scalar(
+            select(func.count(LearnerViewCoach.id)).where(
+                LearnerViewCoach.learner_username == learner_username,
+                LearnerViewCoach.coach_username == coach_username,
+            )
+        ) > 0
+
+    def find_views(self, db: Session, learner_username: str) -> list[LearnerViewCoach]:
+        return list(db.scalars(select(LearnerViewCoach).where(LearnerViewCoach.learner_username == learner_username)).all())
+
+    def save_review(self, db: Session, view: LearnerViewCoach, score: int, description: str | None) -> None:
+        view.coach_score = score
+        view.description = description
+        db.commit()
+        db.refresh(view)
 
     def count_requests_by_skill(self, db: Session, limit: int):
         total = func.count(LearnerRequest.id)
