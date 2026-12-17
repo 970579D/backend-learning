@@ -15,6 +15,7 @@ from utils.phone import normalize_phone
 
 MAX_ABOUT = 1000
 MAX_COURSE = 2000
+MIN_COST = 100
 MAX_COST = 100000
 
 
@@ -204,10 +205,10 @@ class CoachService:
             response.code = "assessment_not_passed"
             return response
 
-        if req.cost < 0 or req.cost > MAX_COST:
+        if req.cost < MIN_COST or req.cost > MAX_COST:
             response.status = "error"
-            response.message = f"Cost must be between 0 and {MAX_COST}"
-            response.code = f"cost_out_of_range_max_{MAX_COST}"
+            response.message = f"Cost must be between {MIN_COST} and {MAX_COST}"
+            response.code = f"cost_out_of_range_min_{MIN_COST}_max_{MAX_COST}"
             return response
 
         self.repository.update_cost(db, assessment, req.cost)
