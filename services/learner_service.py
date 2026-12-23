@@ -7,6 +7,8 @@ from models.response_model import Response_Model
 from models.user_model import Learner, LearnerResponse, NameRequest
 from repositories.learner_repository import LearnerRepository
 from utils.image_storage import delete_avatar, save_avatar, ImageError
+from services.otp_service import OtpService
+from utils.email import normalize_email
 from utils.phone import normalize_phone
 
 
@@ -14,6 +16,7 @@ class LearnerService:
 
     def __init__(self):
         self.repository = LearnerRepository()
+        self.otp_service = OtpService()
 
     def find_user(self, db: Session, username: str) -> Response_Model[LearnerResponse]:
         response: Response_Model = Response_Model(status="success", message="OK", code="ok")
@@ -55,12 +58,27 @@ class LearnerService:
             response.code = "phone_invalid_min_9_max_15"
             return response
 
+        email: str | None = normalize_email(req.email)
+        if email is None:
+            response.status = "error"
+            response.message = "Email is invalid"
+            response.code = "email_invalid"
+            return response
+
+        otp = self.otp_service.check_token(db, email, "learner", req.otp_token)
+        if otp is None:
+            response.status = "error"
+            response.message = "Please verify your email first"
+            response.code = "otp_required"
+            return response
+
         learner: Learner = Learner(
             username=req.username,
             password=req.password,
             firstname=req.firstname,
             lastname=req.lastname,
             phone=phone,
+            email=email,
         )
         requirement: LearnerRequirement = LearnerRequirement(
             username=req.username,
@@ -76,6 +94,7 @@ class LearnerService:
             response.code = "user_exists"
             return response
 
+        self.otp_service.mark_used(db, otp)
         created: Learner = self.repository.find_user(db, {"username": req.username}, isPassword=False)
 
         result: LearnerResponse = LearnerResponse(

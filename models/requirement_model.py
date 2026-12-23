@@ -75,4 +75,6 @@ class RequirementData(BaseModel):
 
 class LearnerRegisterRequest(UserRequest):
     phone: str
+    email: str
+    otp_token: str
     requirement: RequirementData

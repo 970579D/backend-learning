@@ -47,4 +47,6 @@ class CoachDetailData(BaseModel):
 
 class CoachRegisterRequest(UserRequest):
     phone: str
+    email: str
+    otp_token: str
     detail: CoachDetailData

@@ -43,6 +43,12 @@ class User(Base):
         nullable=True,
     )
 
+    email: Mapped[Optional[str]] = Column(
+        String(255),
+        nullable=True,
+        unique=True,
+    )
+
     image_path: Mapped[str] = Column(
         String(255),
         nullable=True,

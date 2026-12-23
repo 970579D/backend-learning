@@ -11,6 +11,8 @@ from models.skill_model import AssessmentResponse, AttemptData, CostRequest
 from models.user_model import CoachProfile, NameRequest, User, UserResponse
 from repositories.coach_repository import CoachRepository
 from utils.image_storage import delete_avatar, save_avatar, ImageError
+from services.otp_service import OtpService
+from utils.email import normalize_email
 from utils.phone import normalize_phone
 
 MAX_ABOUT = 1000
@@ -23,6 +25,7 @@ class CoachService:
 
     def __init__(self):
         self.repository = CoachRepository()
+        self.otp_service = OtpService()
 
     def find_user(self, db: Session, username: str) -> Response_Model[UserResponse]:
         response: Response_Model = Response_Model(status="success", message="OK", code="ok")
@@ -68,6 +71,20 @@ class CoachService:
             response.code = "phone_invalid_min_9_max_15"
             return response
 
+        email: str | None = normalize_email(req.email)
+        if email is None:
+            response.status = "error"
+            response.message = "Email is invalid"
+            response.code = "email_invalid"
+            return response
+
+        otp = self.otp_service.check_token(db, email, "coach", req.otp_token)
+        if otp is None:
+            response.status = "error"
+            response.message = "Please verify your email first"
+            response.code = "otp_required"
+            return response
+
         about_coach: str = req.detail.about_coach.strip()
         if not about_coach:
             response.status = "error"
@@ -100,6 +117,7 @@ class CoachService:
             firstname=req.firstname,
             lastname=req.lastname,
             phone=phone,
+            email=email,
         )
         detail: CoachDetail = CoachDetail(
             username=req.username,
@@ -118,6 +136,7 @@ class CoachService:
             response.code = "user_exists"
             return response
 
+        self.otp_service.mark_used(db, otp)
         created: CoachProfile = self.repository.find_user(db, {"username": req.username}, isPassword=False)
 
         result: UserResponse = UserResponse(
