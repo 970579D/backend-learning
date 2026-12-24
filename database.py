@@ -55,6 +55,7 @@ def init_db() -> None:
     import models.request_model
     import models.coach_detail_model
     import models.otp_model
+    import models.class_model
 
     Base.metadata.create_all(bind=engine)
 

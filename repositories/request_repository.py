@@ -22,15 +22,6 @@ class RequestRepository:
         )
         db.commit()
 
-    def find_view(self, db: Session, learner_username: str, coach_username: str, skill: str) -> LearnerViewCoach | None:
-        return db.scalar(
-            select(LearnerViewCoach).where(
-                LearnerViewCoach.learner_username == learner_username,
-                LearnerViewCoach.coach_username == coach_username,
-                LearnerViewCoach.skill == skill,
-            )
-        )
-
     def save_learner_view(self, db: Session, coach_username: str, learner_username: str) -> None:
         db.execute(
             pg_insert(CoachViewLearner)
@@ -50,12 +41,6 @@ class RequestRepository:
     def find_learner_views(self, db: Session, coach_username: str) -> dict[str, CoachViewLearner]:
         rows = db.scalars(select(CoachViewLearner).where(CoachViewLearner.coach_username == coach_username)).all()
         return {v.learner_username: v for v in rows}
-
-    def save_learner_review(self, db: Session, view: CoachViewLearner, score: int, description: str | None) -> None:
-        view.learner_score = score
-        view.description = description
-        db.commit()
-        db.refresh(view)
 
     def find_skill(self, db: Session, skill: str) -> Skill | None:
         return db.scalar(select(Skill).where(Skill.skill_name == skill))
@@ -80,11 +65,6 @@ class RequestRepository:
     def find_views(self, db: Session, learner_username: str) -> list[LearnerViewCoach]:
         return list(db.scalars(select(LearnerViewCoach).where(LearnerViewCoach.learner_username == learner_username)).all())
 
-    def save_review(self, db: Session, view: LearnerViewCoach, score: int, description: str | None) -> None:
-        view.coach_score = score
-        view.description = description
-        db.commit()
-        db.refresh(view)
 
     def count_requests_by_skill(self, db: Session, limit: int):
         total = func.count(LearnerRequest.id)

@@ -12,6 +12,7 @@ from controllers.exam_controller import router as exam_controller
 from controllers.skill_controller import router as skill_router
 from controllers.request_controller import router as request_router
 from controllers.otp_controller import router as otp_router
+from controllers.class_controller import router as class_router
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 
@@ -43,3 +44,4 @@ app.include_router(exam_controller)
 app.include_router(skill_router)
 app.include_router(request_router)
 app.include_router(otp_router)
+app.include_router(class_router)
