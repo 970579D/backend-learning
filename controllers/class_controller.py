@@ -13,6 +13,11 @@ router = APIRouter(prefix="/class", tags=["Class"])
 class_service = ClassService()
 
 
+@router.get("/admin")
+def find_all(db: Session = Depends(get_db)):
+    return class_service.find_all(db)
+
+
 @router.post("/{role}/{username}/invite")
 def invite(role: Literal["coach", "learner"], username: str, req: InviteRequest, db: Session = Depends(get_db)):
     return class_service.invite(db, role, username, req)

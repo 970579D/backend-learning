@@ -5,7 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.class_model import (
-    ClassCommentData, ClassPartner, CommentRequest, InviteRequest, LearningClass, LearningClassResponse, RespondRequest,
+    AdminLearningClassResponse, ClassCommentData, ClassPartner, CommentRequest, InviteRequest, LearningClass,
+    LearningClassResponse, RespondRequest,
 )
 from models.response_model import Response_Model
 from repositories.class_repository import ClassRepository
@@ -153,6 +154,38 @@ class ClassService:
             else self.repository.find_learner_classes(db, username)
         )
         response.data = [self.to_response(c, partner, skill_th, comment) for c, partner, skill_th, comment in rows]
+        return response
+
+    def find_all(self, db: Session) -> Response_Model[list[AdminLearningClassResponse]]:
+        response: Response_Model = Response_Model(status="success", message="OK", code="ok")
+
+        response.data = [
+            AdminLearningClassResponse(
+                uuid=c.uuid,
+                skill=c.skill,
+                skill_th=skill_th,
+                coach_username=coach.username,
+                coach_name=f"{coach.firstname} {coach.lastname}",
+                learner_username=learner.username,
+                learner_name=f"{learner.firstname} {learner.lastname}",
+                request_from=c.request_from,
+                coach_status=c.coach_status,
+                learner_status=c.learner_status,
+                class_status=c.class_status,
+                special=special,
+                create_date=c.create_date,
+                update_date=c.update_date,
+                comment=ClassCommentData(
+                    coach_score=comment.coach_score,
+                    learner_score=comment.learner_score,
+                    coach_description=comment.coach_description,
+                    learner_description=comment.learner_description,
+                )
+                if comment
+                else None,
+            )
+            for c, coach, learner, skill_th, comment, special in self.repository.find_all_classes(db)
+        ]
         return response
 
     def find_owned(self, db: Session, role: Role, username: str, class_uuid: UUID) -> LearningClass | None:

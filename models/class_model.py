@@ -104,3 +104,21 @@ class LearningClassResponse(BaseModel):
     update_date: datetime
     partner: ClassPartner
     comment: Optional[ClassCommentData] = None
+
+
+class AdminLearningClassResponse(BaseModel):
+    uuid: UUID
+    skill: str
+    skill_th: Optional[str] = None
+    coach_username: str
+    coach_name: str
+    learner_username: str
+    learner_name: str
+    request_from: str
+    coach_status: str
+    learner_status: str
+    class_status: str
+    special: bool = False
+    create_date: datetime
+    update_date: datetime
+    comment: Optional[ClassCommentData] = None

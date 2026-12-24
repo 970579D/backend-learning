@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from models.class_model import ClassComment, LearningClass
 from models.skill_model import Skill
+from models.special_request_model import LearnerSpecialRequest
 from models.user_model import CoachProfile, Learner
 
 
@@ -58,6 +59,28 @@ class ClassRepository:
             .outerjoin(ClassComment, ClassComment.learning_class_uuid == LearningClass.uuid)
             .where(LearningClass.learner_username == learner_username)
             .order_by(LearningClass.update_date.desc(), LearningClass.id.desc())
+        ).all()
+
+    def find_all_classes(self, db: Session):
+        return db.execute(
+            select(
+                LearningClass,
+                CoachProfile,
+                Learner,
+                Skill.skill_name_th,
+                ClassComment,
+                exists()
+                .where(
+                    LearnerSpecialRequest.username == LearningClass.learner_username,
+                    LearnerSpecialRequest.skill_name == LearningClass.skill,
+                )
+                .label("special"),
+            )
+            .join(CoachProfile, CoachProfile.username == LearningClass.coach_username)
+            .join(Learner, Learner.username == LearningClass.learner_username)
+            .join(Skill, Skill.skill_name == LearningClass.skill)
+            .outerjoin(ClassComment, ClassComment.learning_class_uuid == LearningClass.uuid)
+            .order_by(LearningClass.create_date.desc(), LearningClass.id.desc())
         ).all()
 
     def class_status_by_coach(self, db: Session, learner_username: str) -> dict[tuple[str, str], tuple[str, str]]:
